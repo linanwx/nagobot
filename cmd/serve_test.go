@@ -94,8 +94,8 @@ func TestBuildDefaultSinkFor_DiscordInvalidSessionKeysAreSilent(t *testing.T) {
 		emptySet   bool
 	}{
 		{
-			name:       "prethink sibling",
-			sessionKey: "discord:1000000000000000003:prethink",
+			name:       "imagepreview sibling",
+			sessionKey: "discord:1000000000000000003:imagepreview",
 			emptySet:   true,
 		},
 		{
