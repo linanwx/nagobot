@@ -922,23 +922,43 @@ func TestIsHeartbeatSkipTurn_DeliveredThenSilent(t *testing.T) {
 	}
 }
 
-// A child's end-of-turn notice rides the progress source like a running
-// snapshot, but it is the only record that the work finished and where its
-// result lives, so it survives even when the parent answered it silently.
-func TestMarkHeartbeatTurns_KeepsTurnEndNotice(t *testing.T) {
-	silent := []provider.Message{
-		{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "dispatch", Arguments: `{"sends":[]}`}}}},
-		{Role: "tool", Name: "dispatch", ToolCallID: "c1", Content: "---\noutcome: turn-terminated-silent\n---"},
+// A progress turn is trimmed only when the model's whole response was one
+// direct dispatch({}). The wake carries the real progress action line, which
+// names "event: turn_ended": the rule must not read the wake's wording.
+func TestMarkHeartbeatTurns_ProgressBareSilentDispatch(t *testing.T) {
+	wake := func(body string) provider.Message {
+		return provider.Message{Role: "user", Source: "progress", Content: "---\nsource: progress\naction: 'A child you dispatched reports in: a running snapshot (not its result) or an `event: turn_ended` notice.'\n---\n\n" + body}
 	}
-	msgs := append([]provider.Message{{Role: "user", Source: "progress", Content: "🏁 subagent cli:threads:x ended its turn\n" + progressTurnEndedTag}}, silent...)
-	msgs = append(msgs, provider.Message{Role: "user", Source: "progress", Content: "⏳ still searching"})
-	msgs = append(msgs, silent...)
+	bare := func(id string) []provider.Message {
+		return []provider.Message{
+			{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: id, Type: "function", Function: provider.FunctionCall{Name: "dispatch", Arguments: `{}`}}}},
+			{Role: "tool", Name: "dispatch", ToolCallID: id, Content: "---\noutcome: turn-terminated-silent\n---"},
+		}
+	}
+	var msgs []provider.Message
+	// 0: running snapshot, bare dispatch({}) -> trimmed.
+	msgs = append(msgs, wake("⏳ still searching"))
+	msgs = append(msgs, bare("c1")...)
+	// 3: turn-ended notice, bare dispatch({}) -> trimmed too.
+	msgs = append(msgs, wake("🏁 ended\n"+progressTurnEndedTag))
+	msgs = append(msgs, bare("c2")...)
+	// 6: snapshot answered with text -> kept.
+	msgs = append(msgs, wake("⏳ halfway"), provider.Message{Role: "assistant", Content: "It is halfway through."})
+	// 8: model read the child before ending silently -> kept.
+	msgs = append(msgs, wake("🏁 ended\n"+progressTurnEndedTag),
+		provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "c3", Type: "function", Function: provider.FunctionCall{Name: "exec", Arguments: `{}`}}}},
+		provider.Message{Role: "tool", Name: "exec", ToolCallID: "c3", Content: "ok"})
+	msgs = append(msgs, bare("c4")...)
 
 	markHeartbeatTurns(msgs)
-	if msgs[0].Compressed != "" || msgs[1].HeartbeatTrim {
-		t.Error("the end-of-turn notice turn must not be trimmed")
+	for _, k := range []int{0, 3} {
+		if !strings.HasPrefix(msgs[k].Compressed, "[progress at ") || !msgs[k+1].HeartbeatTrim || !msgs[k+2].HeartbeatTrim {
+			t.Errorf("turn at %d (bare dispatch({})) should be trimmed", k)
+		}
 	}
-	if msgs[3].Compressed == "" || !msgs[4].HeartbeatTrim {
-		t.Error("a silently ignored running snapshot should still be trimmed")
+	for _, k := range []int{6, 8} {
+		if msgs[k].Compressed != "" || msgs[k+1].HeartbeatTrim {
+			t.Errorf("turn at %d did more than dispatch({}) and must be kept", k)
+		}
 	}
 }
