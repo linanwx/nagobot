@@ -314,22 +314,15 @@ func markHeartbeatTurns(messages []provider.Message) bool {
 			continue
 		}
 
-		// Both heartbeat and progress turns are user-invisible system noise:
-		// when they end silently via dispatch({}) they carry no value and are
-		// trimmed immediately (no protectFrom boundary, no time gate).
+		// Both heartbeat and progress turns are user-invisible system noise
+		// and are trimmed immediately (no protectFrom boundary, no time gate)
+		// when they carried no value.
 		source := messages[i].Source
 		trimType := ""
 		switch {
 		case strings.HasPrefix(source, "heartbeat"):
 			trimType = "heartbeat"
 		case strings.HasPrefix(source, "progress"):
-			// A child's end-of-turn notice is not noise: it is the only record
-			// that the work finished and where its result lives. Only running
-			// progress snapshots are trimmable.
-			if strings.Contains(messages[i].Content, progressTurnEndedTag) {
-				i++
-				continue
-			}
 			trimType = "progress"
 		default:
 			i++
@@ -342,7 +335,12 @@ func markHeartbeatTurns(messages []provider.Message) bool {
 			turnEnd++
 		}
 
-		shouldTrim := isHeartbeatSkipTurn(messages[i:turnEnd])
+		var shouldTrim bool
+		if trimType == "progress" {
+			shouldTrim = isBareSilentDispatchTurn(messages[i:turnEnd])
+		} else {
+			shouldTrim = isHeartbeatSkipTurn(messages[i:turnEnd])
+		}
 
 		if !shouldTrim {
 			i = turnEnd
@@ -374,6 +372,29 @@ func markHeartbeatTurns(messages []provider.Message) bool {
 // accepts both the YAML frontmatter the tool emits and the JSON shape older
 // session entries carry.
 var dispatchDeliveredRe = regexp.MustCompile(`"?outcome"?\s*:\s*"?(delivered|partial-failure)\b`)
+
+// isBareSilentDispatchTurn reports whether a progress turn's whole response
+// was one direct dispatch({}): a single assistant message with no text whose
+// only tool call is dispatch, answered by a turn-terminated-silent result.
+// Anything more (text, another tool, a read of the child's session, a dispatch
+// that spawns or steers more subagents) means the model acted on the event,
+// and the turn is kept. A turn_ended notice does not mark the end of the
+// model's handling: answering it often means dispatching the next subagent,
+// whose own progress wakes follow. So the rule looks at what the model did,
+// never at the wake's kind or wording.
+func isBareSilentDispatchTurn(turn []provider.Message) bool {
+	if len(turn) != 3 {
+		return false
+	}
+	a, r := &turn[1], &turn[2]
+	if a.Role != "assistant" || strings.TrimSpace(a.Content) != "" ||
+		len(a.ToolCalls) != 1 || a.ToolCalls[0].Function.Name != "dispatch" {
+		return false
+	}
+	return r.Role == "tool" && r.Name == "dispatch" &&
+		r.ToolCallID == a.ToolCalls[0].ID &&
+		strings.Contains(r.Content, "turn-terminated-silent")
+}
 
 // isHeartbeatSkipTurn returns true if a heartbeat turn should be trimmed.
 // A turn is trimmed when it ended silently via dispatch({}) (outcome:
