@@ -4,8 +4,8 @@ import "testing"
 
 func TestCompressionPercentsDefaultWhenUnset(t *testing.T) {
 	c := DefaultConfig()
-	if t2, t3 := c.GetCompressionPercents(); t2 != 50 || t3 != 70 {
-		t.Fatalf("defaults = %d/%d, want 50/70", t2, t3)
+	if t2, t3 := c.GetCompressionPercents(); t2 != 50 || t3 != 75 {
+		t.Fatalf("defaults = %d/%d, want 50/75", t2, t3)
 	}
 	c.Thread.Compression = &CompressionConfig{Tier3Percent: 80}
 	if t2, t3 := c.GetCompressionPercents(); t2 != 50 || t3 != 80 {
@@ -22,7 +22,7 @@ func TestValidateCompressionRejectsBrokenOrder(t *testing.T) {
 		ok   bool
 	}{
 		{"unset", nil, true},
-		{"explicit defaults", &CompressionConfig{Tier2Percent: 50, Tier3Percent: 70}, true},
+		{"explicit defaults", &CompressionConfig{Tier2Percent: 50, Tier3Percent: 75}, true},
 		{"tier2 equals tier3", &CompressionConfig{Tier2Percent: 70, Tier3Percent: 70}, false},
 		{"tier2 above default tier3", &CompressionConfig{Tier2Percent: 75}, false},
 		{"tier3 at the cap", &CompressionConfig{Tier3Percent: 85}, true},

@@ -97,7 +97,7 @@ func (c *Config) GetContextWindowTokens() int {
 
 const (
 	DefaultCompressTier2Percent = 50
-	DefaultCompressTier3Percent = 70
+	DefaultCompressTier3Percent = 75
 	// maxCompressTier3Percent keeps Tier 3 below the context trim, which fires
 	// at min(92% of the window, window - maxTokens - 10K): compression must
 	// always get its chance before the trim halves the conversation.

@@ -145,7 +145,7 @@ type ThreadConfig struct {
 // keeps sessions shorter.
 type CompressionConfig struct {
 	Tier2Percent int `json:"tier2Percent,omitempty" yaml:"tier2Percent,omitempty"` // idle AI compression; defaults to 50
-	Tier3Percent int `json:"tier3Percent,omitempty" yaml:"tier3Percent,omitempty"` // turn-end compression; defaults to 70
+	Tier3Percent int `json:"tier3Percent,omitempty" yaml:"tier3Percent,omitempty"` // turn-end compression; defaults to 75
 }
 
 // PreviewConfig overrides the default preview priority chain.
