@@ -210,7 +210,7 @@ func TestStreamsRejectInvalidAndTruncatedData(t *testing.T) {
 		if test.model == "glm-5.3" {
 			step, hy4 := test, test
 			step.name, step.model = "step_"+test.name, "step-5-preview-free"
-			hy4.name, hy4.model = "hy4_"+test.name, "hy4-flash-free"
+			hy4.name, hy4.model = "hy4_"+test.name, "hy4-flash"
 			cases = append(cases, step, hy4)
 		}
 	}

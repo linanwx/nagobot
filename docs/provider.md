@@ -75,7 +75,7 @@ providers:
 
 Supported models: `claude-haiku-5-5`, `glm-5.3-flash`, `glm-5.3`,
 `deepseek-v4.1-flash`, `deepseek-v4-pro`, `qwen3.8-flash`, `step-5-preview-free`,
-and `hy4-flash-free`.
+and `hy4-flash`.
 Haiku supports `[low]`, `[medium]`, `[high]`, `[xhigh]`, and `[max]`, for example
 `claude-haiku-5-5[low]`. Its effort uses `output_config.effort` on the Go
 Messages endpoint, with its own `x-api-key` authentication. It uses adaptive
@@ -105,17 +105,18 @@ rewritten to the native StepFun model id. Reasoning is replayed through
 `reasoning_content`, and no native thinking extension or temperature is sent.
 The Go route's output limit is 65,536 tokens; larger configured limits are
 capped at that value. See the [Go model catalog](https://github.com/anomalyco/models.dev/blob/dev/providers/opencode-go/models/step-5-preview-free.toml).
-Hy4 flash Free (Tencent, free for a limited time) uses the same Chat Completions
-path with the exact `hy4-flash-free` id. It supports `[none]` and `[high]` through
-`reasoning_effort`, the two values Tencent TokenHub accepts; a bare model omits
-effort. No native thinking extension or temperature is sent. Its output is capped
-at the route's 65,536 tokens. See the [Go model catalog](https://github.com/anomalyco/models.dev/blob/dev/providers/opencode-go/models/hy4-flash-free.toml).
+Hy4 flash (Tencent) uses the same Chat Completions path with the exact
+`hy4-flash` id. It supports `[none]` and `[high]` through `reasoning_effort`, the
+two values Tencent TokenHub accepts; a bare model omits effort. No native
+thinking extension or temperature is sent. Its output is capped at the model's
+65,536 tokens. The free `hy4-flash-free` route it replaced was withdrawn by Go on
+2026-11-30 and is not registered. See the [Go model catalog](https://github.com/anomalyco/models.dev/blob/dev/providers/opencode-go/models/hy4-flash.toml).
 
 Every model except Hy4 registers a 1,000,000-token context window. Hy4 registers
 983,040, its max input (the model's full context is 1,048,576 including output).
 All are still capped by `thread.contextWindowTokens`. Image input is enabled for
 `claude-haiku-5-5`, `qwen3.8-flash`, `glm-5.3-flash`, `deepseek-v4.1-flash`,
-`step-5-preview-free`, and `hy4-flash-free`.
+`step-5-preview-free`, and `hy4-flash`.
 
 Configure with `nagobot set-provider-key --provider opencode-go --api-key YOUR_KEY`,
 then `nagobot set-model --default --provider opencode-go --model glm-5.3-flash`.
