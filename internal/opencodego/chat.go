@@ -49,7 +49,7 @@ type chatToolFunction struct {
 func chatRequest(req Request) (chatWireRequest, error) {
 	result := chatWireRequest{Model: req.Model, Stream: true, MaxTokens: req.MaxTokens, Effort: req.Effort}
 	result.StreamOptions.IncludeUsage = true
-	if limit, ok := freeRouteOutputLimits[req.Model]; ok && (result.MaxTokens <= 0 || result.MaxTokens > limit) {
+	if limit, ok := routeOutputLimits[req.Model]; ok && (result.MaxTokens <= 0 || result.MaxTokens > limit) {
 		result.MaxTokens = limit
 	}
 	if strings.HasPrefix(req.Model, "glm-") {

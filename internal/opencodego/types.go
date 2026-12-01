@@ -54,14 +54,15 @@ var catalog = []Model{
 	{"step-5-preview-free", 1000000, true, []string{"low", "medium", "high"}},
 	// Tencent Hy4 flash: 1,048,576 context but 983,040 max input, so the
 	// input limit is what the compression and trim budget may use.
-	{"hy4-flash-free", 983040, true, []string{"none", "high"}},
+	{"hy4-flash", 983040, true, []string{"none", "high"}},
 }
 
-// freeRouteOutputLimits caps output on Go's free routes, which accept less
-// than their base catalog models.
-var freeRouteOutputLimits = map[string]int{
+// routeOutputLimits caps output on Go routes that accept less than the
+// configured maxTokens may ask for: the Step free route, and Hy4 flash, whose
+// model-wide output limit is 65,536.
+var routeOutputLimits = map[string]int{
 	"step-5-preview-free": 65536,
-	"hy4-flash-free":      65536,
+	"hy4-flash":           65536,
 }
 
 func Models() []Model {
