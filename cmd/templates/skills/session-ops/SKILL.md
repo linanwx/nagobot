@@ -172,10 +172,13 @@ anywhere.
 Your `memory_index` section lists only **this session's** memory files, and only
 the most recent 20, and only those that already have a `summary`. Anything from
 another session, from further back, or not yet summarized is absent from your
-prompt entirely. Absence there says nothing about whether the fact exists. If
-the user asks about something that is not in your context, grep before you
-conclude it was never said. The global equivalent of that index is one grep
-away — see the next section.
+prompt entirely. Absence there says nothing about whether the fact exists.
+Whenever you look anything up in memory — a question about the past, a premise
+you are about to rely on, a fact you are about to ask the user for, something
+you are about to call unknown — grep the whole tree first. The same people talk
+to you in several sessions, and what was settled in one is never copied into
+the others. The global equivalent of that index is one grep away — see the
+next section.
 
 ### The global index: grep the summary lines
 
@@ -289,9 +292,10 @@ Two things make this a SEPARATE call, not a widened one:
    one whole (they are huge); grep them for a distinctive phrase, or for a
    message ID quoted in a `[compressed — …]` marker.
 
-To scope a search to one person or channel, point `path` at that session's
-directory instead of `{{WORKSPACE}}/sessions` — orders of magnitude less to scan.
-Use `list-sessions` above if you need to find the right session key first.
+The whole tree is the default. Point `path` at one session's directory only
+when you are sure the thing happened in that session, or when a whole-tree
+search returned too much and its hits name the sessions worth keeping. Use
+`list-sessions` above if you need to find the right session key first.
 
 ## set-agent
 
