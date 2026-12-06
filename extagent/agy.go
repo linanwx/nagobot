@@ -279,6 +279,7 @@ type agyParser struct {
 	denied         []string
 	tools          map[int]bool // tool steps already announced
 	onID           func(id string)
+	stepUsage      map[int]agyUsage // last usage reported per step of this run
 }
 
 type agyUsage struct {
@@ -320,13 +321,14 @@ func (p *agyParser) line(b []byte) {
 		Event          string `json:"event"`
 		ConversationID string `json:"conversation_id"`
 		Step           struct {
-			ConversationID string `json:"conversation_id"`
-			StepIndex      int    `json:"step_index"`
-			State          string `json:"state"`
-			StepType       string `json:"step_type"`
-			ToolName       string `json:"tool_name"`
-			TextDelta      string `json:"text_delta"`
-			ThinkingDelta  string `json:"thinking_delta"`
+			ConversationID string    `json:"conversation_id"`
+			StepIndex      int       `json:"step_index"`
+			State          string    `json:"state"`
+			StepType       string    `json:"step_type"`
+			ToolName       string    `json:"tool_name"`
+			TextDelta      string    `json:"text_delta"`
+			ThinkingDelta  string    `json:"thinking_delta"`
+			Usage          *agyUsage `json:"usage"`
 			ToolInfo       struct {
 				Name       string          `json:"name"`
 				Parameters json.RawMessage `json:"parameters"`
@@ -364,6 +366,12 @@ func (p *agyParser) line(b []byte) {
 	switch m.Event {
 	case "step_update":
 		s := m.Step
+		if s.Usage != nil {
+			if p.stepUsage == nil {
+				p.stepUsage = map[int]agyUsage{}
+			}
+			p.stepUsage[s.StepIndex] = *s.Usage
+		}
 		switch s.StepType {
 		case "agent_response":
 			if s.ThinkingDelta != "" {
@@ -396,11 +404,32 @@ func (p *agyParser) line(b []byte) {
 		p.finished = r.FinishedReason
 		p.errText = r.Error
 		p.response = r.Response
-		p.usage = r.Usage.usage()
+		p.usage = p.runUsage(r.Usage)
 		for _, d := range r.Denied {
 			p.denied = append(p.denied, firstNonEmpty(d.Action, d.DisplayName))
 		}
 	}
+}
+
+// runUsage is this run's usage. result.usage is the conversation's running
+// total (probed 2026-12-06: a resumed run's result equals the previous result
+// plus its own steps, on every field), so a resumed turn would re-count every
+// earlier turn. The steps' own usage covers only this run; result.usage is
+// used only when no step reported any.
+func (p *agyParser) runUsage(result agyUsage) Usage {
+	if len(p.stepUsage) == 0 {
+		return result.usage()
+	}
+	var sum agyUsage
+	for _, u := range p.stepUsage {
+		sum.InputTokens += u.InputTokens
+		sum.OutputTokens += u.OutputTokens
+		sum.ThinkingTokens += u.ThinkingTokens
+		sum.CacheReadTokens += u.CacheReadTokens
+		sum.CachedTokens += u.CachedTokens
+		sum.TotalTokens += u.TotalTokens
+	}
+	return sum.usage()
 }
 
 // reply is the agent's answer: the result's response when agy gives one,

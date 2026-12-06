@@ -193,3 +193,14 @@ func TestAgyParserNamesMissingToolOutputAndAnnouncesID(t *testing.T) {
 		t.Fatalf("outputs = %q", outs)
 	}
 }
+
+// Captured 2026-12-06: a resumed run's result.usage is the conversation total;
+// only the step usage is this run's.
+func TestAgyUsageIsThisRunNotTheConversationTotal(t *testing.T) {
+	p := &agyParser{tools: map[int]bool{}}
+	p.line([]byte(`{"event":"step_update","step_update":{"conversation_id":"c","step_index":7,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":2368,"output_tokens":15,"thinking_tokens":13,"cache_read_tokens":9237,"total_tokens":2383}}}`))
+	p.line([]byte(`{"event":"result","result":{"conversation_id":"c","status":"SUCCESS","response":"ok","usage":{"input_tokens":15703,"output_tokens":310,"thinking_tokens":170,"cache_read_tokens":18035,"total_tokens":16013}}}`))
+	if p.usage.InputTokens != 2368 || p.usage.OutputTokens != 15 || p.usage.CachedReadTokens != 9237 || p.usage.ThoughtTokens != 13 {
+		t.Fatalf("usage = %+v", p.usage)
+	}
+}
