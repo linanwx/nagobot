@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 		acpfake.ClaudeMain()
 		os.Exit(0)
 	}
+	if os.Getenv(acpfake.AgyEnvVar) != "" {
+		acpfake.AgyMain()
+		os.Exit(0)
+	}
 	if os.Getenv(acpfake.CodexEnvVar) != "" {
 		acpfake.CodexMain()
 	}
@@ -313,6 +317,44 @@ func TestExternalTurnOnCodexDriver(t *testing.T) {
 	}
 	if got := session.ReadMeta(f.mgr.SessionDir(key)).ExecutorSessionID; got != p[0]["sessionId"] {
 		t.Fatalf("meta session id = %q", got)
+	}
+}
+
+// agy-cli learns its conversation id only from the first run, so the first
+// prompt must still carry the preamble and the id must reach meta.json.
+func TestExternalTurnOnAgyCLIDriver(t *testing.T) {
+	f := newExternalFixture(t)
+	f.ecfg.Executors["agy"] = config.ExecutorSpec{Driver: config.DriverAgyCLI, Command: os.Args[0], Model: "gemini-4-neon-high", Env: map[string]string{
+		acpfake.AgyEnvVar: "1",
+		acpfake.LogEnvVar: f.logPath,
+	}}
+	key := "discord:owner:threads:agy"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "agy" })
+	th := f.thread(key)
+	ctx := context.Background()
+	reply, err := th.run(ctx, "first", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
+	if err != nil || !strings.HasPrefix(reply, "echo: ") {
+		t.Fatalf("first: %q %v", reply, err)
+	}
+	id := session.ReadMeta(f.mgr.SessionDir(key)).ExecutorSessionID
+	if id == "" {
+		t.Fatal("conversation id not recorded")
+	}
+	// Same pooled conn: no preamble again.
+	if _, err := th.run(ctx, "second", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession)); err != nil {
+		t.Fatal(err)
+	}
+	// A new process resumes the recorded conversation.
+	f.mgr.extPool.CloseAll()
+	if _, err := th.run(ctx, "third", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession)); err != nil {
+		t.Fatal(err)
+	}
+	p := readFakePrompts(t, f.logPath)
+	if len(p) != 3 || !strings.Contains(p[0]["text"], "You are running as a subagent") || p[0]["sessionId"] != "" {
+		t.Fatalf("first prompt: %+v", p)
+	}
+	if p[1]["text"] != "second" || p[1]["sessionId"] != id || p[2]["text"] != "third" || p[2]["sessionId"] != id {
+		t.Fatalf("later prompts: %+v", p[1:])
 	}
 }
 
