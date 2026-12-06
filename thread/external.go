@@ -174,6 +174,11 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	turnCtx, cancel := context.WithTimeout(ctx, ecfg.TurnTimeoutOrDefault())
 	defer cancel()
 
+	started := time.Now()
+	logger.Info("external turn started", "key", t.sessionKey, "executor", meta.Executor, "driver", spec.Driver,
+		"model", model, "agentSession", meta.ExecutorSessionID, "newAgentSession", newAgentSession,
+		"source", wakeSource, "promptLen", len(prompt))
+
 	richStream := sink.HasStream() && !t.IsHeartbeatWake()
 	msgID := session.NewMessageID(t.sessionKey)
 	obs := newExternalObserver(t, metrics, sink, richStream, msgID)
@@ -192,6 +197,14 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 		res, perr = more, err
 	}
 	metrics.EndLLMCall()
+	finishedArgs := []any{"key", t.sessionKey, "executor", meta.Executor, "agentSession", conn.SessionID(),
+		"elapsed", time.Since(started).Round(time.Millisecond), "stopReason", res.StopReason,
+		"replyLen", len(res.Text), "inputTokens", res.Usage.InputTokens, "outputTokens", res.Usage.OutputTokens}
+	if perr != nil {
+		logger.Warn("external turn failed", append(finishedArgs, "err", perr)...)
+	} else {
+		logger.Info("external turn finished", finishedArgs...)
+	}
 	// Some drivers learn the agent's session id only once it ran.
 	if id := conn.SessionID(); id != "" && id != session.ReadMeta(sessionDir).ExecutorSessionID {
 		session.UpdateMeta(sessionDir, func(m *session.Meta) { m.ExecutorSessionID = id })

@@ -390,6 +390,17 @@ func (t *Thread) RunOnce(ctx context.Context) {
 
 	loc := t.location()
 	prov, mod := t.resolvedProviderModel()
+	if meta, external := t.boundExecutor(); external {
+		// The turn runs in the external agent; the native route above is
+		// never used, so naming it would misreport the model.
+		prov, mod = "executor:"+meta.Executor, meta.ExecutorModel
+		if spec, ok := t.executorsConfig().Spec(meta.Executor); ok && mod == "" {
+			mod = spec.Model
+		}
+		if mod == "" {
+			mod = "default"
+		}
+	}
 	modelLabel := prov + "/" + mod
 	sessionDir := t.mgr.SessionDir(t.sessionKey)
 	// Resolve agent name for the wake payload.
