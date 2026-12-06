@@ -2,6 +2,7 @@ package thread
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -174,6 +175,15 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	turnCtx, cancel := context.WithTimeout(ctx, ecfg.TurnTimeoutOrDefault())
 	defer cancel()
 
+	if newAgentSession && persistMsg != nil {
+		// The raw record should show what the agent actually received; the
+		// write-ahead user message only carries the task. role=system keeps it
+		// out of the chat view and read-session.
+		pm := provider.Message{Role: "system", Content: prompt, Source: "external_prompt", Timestamp: time.Now()}
+		pm.ID = session.NewMessageID(t.sessionKey)
+		persistMsg(pm)
+	}
+
 	started := time.Now()
 	logger.Info("external turn started", "key", t.sessionKey, "executor", meta.Executor, "driver", spec.Driver,
 		"model", model, "agentSession", meta.ExecutorSessionID, "newAgentSession", newAgentSession,
@@ -181,7 +191,7 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 
 	richStream := sink.HasStream() && !t.IsHeartbeatWake()
 	msgID := session.NewMessageID(t.sessionKey)
-	obs := newExternalObserver(t, metrics, sink, richStream, msgID)
+	obs := newExternalObserver(t, metrics, sink, richStream, msgID, persistMsg)
 	metrics.StartIteration()
 	metrics.BeginLLMCall(time.Now())
 	stopSteer := t.steerExternal(turnCtx, conn, injectFn, sink, persistMsg)
@@ -247,6 +257,7 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 
 	m := provider.AssistantMessage(reply)
 	m.ID = msgID
+	m.ReasoningContent = obs.remainingThought()
 	if persistMsg != nil {
 		persistMsg(m)
 	}
@@ -388,22 +399,87 @@ type externalObserver struct {
 	rich    bool
 	msgID   string
 
-	mu       sync.Mutex
-	started  bool
-	think    strings.Builder
-	text     strings.Builder
-	toolSeen map[string]*externalTool
+	// persist writes a message to session.jsonl (nil in tests that do not
+	// care); completed tool steps are recorded through it in the native
+	// assistant tool_call + tool result shape.
+	persist func(provider.Message)
+
+	mu        sync.Mutex
+	started   bool
+	think     strings.Builder
+	text      strings.Builder
+	textMark  int // text already recorded on a tool-step message
+	thinkMark int // reasoning already recorded on a tool-step message
+	toolSeen  map[string]*externalTool
+	toolSeq   int
 }
 
 type externalTool struct {
-	name  string
+	name  string // display form for the progress trace
+	fn    string // function name recorded in session.jsonl
 	args  string
 	start time.Time
 	done  bool
 }
 
-func newExternalObserver(t *Thread, metrics *ExecMetrics, sink SinkSet, rich bool, msgID string) *externalObserver {
-	return &externalObserver{t: t, metrics: metrics, sink: sink, rich: rich, msgID: msgID, toolSeen: map[string]*externalTool{}}
+func newExternalObserver(t *Thread, metrics *ExecMetrics, sink SinkSet, rich bool, msgID string, persist func(provider.Message)) *externalObserver {
+	return &externalObserver{t: t, metrics: metrics, sink: sink, rich: rich, msgID: msgID, persist: persist, toolSeen: map[string]*externalTool{}}
+}
+
+// externalToolOutputCap bounds one recorded tool result; agents can return
+// whole files or command dumps.
+const externalToolOutputCap = 32 * 1024
+
+// recordToolStep writes one finished agent tool call as a native-shaped pair:
+// an assistant message carrying the text and reasoning since the previous
+// step plus the tool call, then the tool result. Called with o.mu held.
+func (o *externalObserver) recordToolStep(callID string, tool *externalTool, output string, failed bool) {
+	if o.persist == nil {
+		return
+	}
+	o.toolSeq++
+	if callID == "" {
+		callID = fmt.Sprintf("ext_%d", o.toolSeq)
+	}
+	name := tool.fn
+	if name == "" {
+		name = "tool"
+	}
+	args := strings.TrimSpace(tool.args)
+	if args == "" || !json.Valid([]byte(args)) {
+		b, _ := json.Marshal(map[string]string{"input": args})
+		args = string(b)
+	}
+	text := o.text.String()[o.textMark:]
+	think := o.think.String()[o.thinkMark:]
+	o.textMark, o.thinkMark = o.text.Len(), o.think.Len()
+
+	call := provider.AssistantMessageWithTools(strings.TrimSpace(text), strings.TrimSpace(think), nil, []provider.ToolCall{{
+		ID: callID, Type: "function", Function: provider.FunctionCall{Name: name, Arguments: args},
+	}})
+	call.ID = session.NewMessageID(o.t.sessionKey)
+	call.Timestamp = time.Now()
+	if len(output) > externalToolOutputCap {
+		output = output[:externalToolOutputCap] + fmt.Sprintf("\n…(truncated, %d bytes total)", len(output))
+	}
+	if failed {
+		output = "[failed] " + output
+	}
+	result := provider.Message{Role: "tool", Content: output, ToolCallID: callID, Name: name}
+	result.ID = session.NewMessageID(o.t.sessionKey)
+	result.Timestamp = time.Now()
+	for _, m := range []provider.Message{call, result} {
+		o.persist(m)
+		o.t.emitStreamMessage(o.sink, m)
+	}
+}
+
+// remainingThought is the reasoning not yet recorded on a tool step, for the
+// final reply.
+func (o *externalObserver) remainingThought() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return strings.TrimSpace(o.think.String()[o.thinkMark:])
 }
 
 func (o *externalObserver) stream(ev StreamEvent) {
@@ -441,6 +517,9 @@ func (o *externalObserver) handle(e extagent.Event) {
 		if name := externalToolName(e); name != "" {
 			tool.name = name
 		}
+		if fn := externalFunctionName(e); fn != "" {
+			tool.fn = fn
+		}
 		if e.Input != "" {
 			tool.args = e.Input
 		}
@@ -450,6 +529,7 @@ func (o *externalObserver) handle(e extagent.Event) {
 				return
 			}
 			tool.done = true
+			o.recordToolStep(e.ToolCallID, tool, e.Output, e.Status == "failed")
 			o.metrics.RecordToolCall(ToolCallRecord{
 				Name:          tool.name,
 				ArgsSummary:   truncateStr(tool.args, toolTraceFieldRunes),
@@ -472,6 +552,20 @@ func (o *externalObserver) handle(e extagent.Event) {
 		}
 		o.metrics.RecordToolCall(ToolCallRecord{Name: "plan", ResultPreview: truncateStr(b.String(), toolTraceFieldRunes)})
 	}
+}
+
+// externalFunctionName is the tool name as a function identifier, the shape
+// every native tool call in session.jsonl has: the agent's own tool name
+// (agy-cli, claude-cli report one, e.g. "Bash"), else the ACP kind.
+func externalFunctionName(e extagent.Event) string {
+	for _, c := range []string{e.Title, e.ToolKind} {
+		if c != "" && len(c) <= 64 && strings.IndexFunc(c, func(r rune) bool {
+			return !(r == '_' || r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
+		}) < 0 {
+			return c
+		}
+	}
+	return ""
 }
 
 // externalToolName renders an agent tool call for the progress trace, e.g.

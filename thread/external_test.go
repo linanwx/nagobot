@@ -233,8 +233,18 @@ func TestExternalTurnRunsInTheAgent(t *testing.T) {
 	for _, m := range sess.Messages {
 		roles = append(roles, m.Role)
 	}
-	if strings.Join(roles, ",") != "user,assistant,user,assistant" {
+	// The first turn records the whole first prompt (system,
+	// source=external_prompt) and the agent's read_file step as a native
+	// tool_call/tool pair; the second turn resumes and sends no prompt copy.
+	if strings.Join(roles, ",") != "user,system,assistant,tool,assistant,user,assistant,tool,assistant" {
 		t.Fatalf("session roles = %v", roles)
+	}
+	if m := sess.Messages[1]; !strings.Contains(m.Content, "first task") || !strings.Contains(m.Content, "<nagobot-instructions>") {
+		t.Fatalf("first prompt not recorded: %q", m.Content)
+	}
+	call, res := sess.Messages[2], sess.Messages[3]
+	if len(call.ToolCalls) != 1 || call.ToolCalls[0].Function.Name != "read" || res.ToolCallID != call.ToolCalls[0].ID || res.Content == "" {
+		t.Fatalf("tool step not recorded as a pair: %+v / %+v", call, res)
 	}
 
 	// A restarted daemon (empty pool) resumes the same agent session and
@@ -398,7 +408,11 @@ func TestExternalTurnSteersMidTurn(t *testing.T) {
 	for _, m := range sess.Messages {
 		roles = append(roles, m.Role+":"+strings.SplitN(m.Content, "\n", 2)[0])
 	}
-	if len(sess.Messages) != 3 || sess.Messages[1].Content != "use the other file" {
+	var steered bool
+	for _, m := range sess.Messages {
+		steered = steered || (m.Role == "user" && m.Content == "use the other file")
+	}
+	if !steered || sess.Messages[0].Role != "user" || sess.Messages[1].Role != "system" {
 		t.Fatalf("session = %q", roles)
 	}
 }
