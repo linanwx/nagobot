@@ -135,6 +135,15 @@ func (a *Agent) Build() string {
 	prompt = strings.ReplaceAll(prompt, "{{DATE}}", now.Format(dateLayout))
 	prompt = strings.ReplaceAll(prompt, "{{CALENDAR}}", formatCalendar(now))
 
+	// Optional section slots: unset or empty leaves no trace, so a section can
+	// carry guidance that only some sessions receive.
+	for _, key := range optionalSectionVars {
+		if v, ok := a.vars[key]; !ok || strings.TrimSpace(formatVar(v)) == "" {
+			prompt = strings.ReplaceAll(prompt, "\n\n{{"+key+"}}", "")
+			prompt = strings.ReplaceAll(prompt, "{{"+key+"}}", "")
+		}
+	}
+
 	for key, value := range a.vars {
 		if consumed != nil && consumed[key] {
 			continue
@@ -148,6 +157,14 @@ func (a *Agent) Build() string {
 
 	return prompt
 }
+
+// VarExternalExecutors is the dispatch section's slot for external-executor
+// guidance, filled per session by the thread (empty where none may be used).
+const VarExternalExecutors = "EXTERNAL_EXECUTORS"
+
+// optionalSectionVars are section placeholders that resolve to nothing when
+// the caller sets no value.
+var optionalSectionVars = []string{VarExternalExecutors}
 
 // formatVar converts a var value to its string representation.
 func formatVar(value any) string {

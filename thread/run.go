@@ -32,7 +32,7 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 	// dispatch that created it) runs its turn in that agent instead of the
 	// Runner: no system prompt, history, hooks or provider are involved.
 	if meta, external := t.boundExecutor(); external {
-		return t.runExternalTurn(ctx, meta, userMessage, userMessageID, sink, callerSink, callerKey, wakeSource)
+		return t.runExternalTurn(ctx, meta, userMessage, userMessageID, sink, callerSink, callerKey, wakeSource, injectFn)
 	}
 
 	cfg := t.cfg()
@@ -203,6 +203,7 @@ func (t *Thread) buildSystemPrompt() string {
 	activeAgent.Set(agent.SectionMemoryIndex, t.buildMemoryIndexSection())
 	activeAgent.Set(agent.SectionClarify, t.buildClarifySection())
 	activeAgent.Set(agent.SectionFileTrack, t.buildFileTrackSection())
+	activeAgent.Set(agent.VarExternalExecutors, t.externalExecutorsGuide())
 	prompt := activeAgent.Build()
 	if strings.TrimSpace(prompt) == "" {
 		return "You are a helpful AI assistant."

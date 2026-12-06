@@ -157,3 +157,30 @@ func TestCodexInterruptAndFailure(t *testing.T) {
 		t.Fatalf("approval: %+v, %v", res, err)
 	}
 }
+
+func TestCodexSteerJoinsTheRunningTurn(t *testing.T) {
+	opts, _ := codexFake(t)
+	c, err := DialCodex(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Steer(context.Background(), "x"); err != ErrNoActiveTurn {
+		t.Fatalf("steer with no turn: %v", err)
+	}
+	go func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if c.Steer(context.Background(), "use the other file") == nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := c.Prompt(ctx, "SLOW", nil)
+	if err != nil || res.Text != "steered: use the other file" || res.StopReason != "end_turn" {
+		t.Fatalf("steer: %+v, %v", res, err)
+	}
+}

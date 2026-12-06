@@ -58,6 +58,7 @@ var (
 	promptOperatorStop           = prompts.Declare("notices/operator-stop", prompts.OneLine())
 	promptPinRequest             = prompts.Declare("notices/pin-request", prompts.WithVars("PINS_DIR", "MESSAGE"))
 	promptExternalPreamble       = prompts.Declare("notices/external-preamble", prompts.WithVars("READ_FIRST", "TASK"))
+	promptExternalGuide          = prompts.Declare("notices/external-executors-guide", prompts.WithVars("STEERING"))
 	promptCompressedWithID       = prompts.Declare("notices/compressed-with-id", prompts.OneLine(), prompts.WithVars("MESSAGE_ID"))
 	promptCompressed             = prompts.Declare("notices/compressed", prompts.OneLine())
 	promptBalanceSwitch          = prompts.Declare("notices/balance-switch", prompts.OneLine())

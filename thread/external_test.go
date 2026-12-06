@@ -6,10 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/linanwx/nagobot/config"
 	"github.com/linanwx/nagobot/extagent/acpfake"
+	"github.com/linanwx/nagobot/provider"
 	"github.com/linanwx/nagobot/session"
 )
 
@@ -310,5 +313,65 @@ func TestExternalTurnOnCodexDriver(t *testing.T) {
 	}
 	if got := session.ReadMeta(f.mgr.SessionDir(key)).ExecutorSessionID; got != p[0]["sessionId"] {
 		t.Fatalf("meta session id = %q", got)
+	}
+}
+
+// A message that would join a running native turn is steered into a running
+// external turn on an agent that supports it, and lands in session.jsonl
+// between the task and the reply.
+func TestExternalTurnSteersMidTurn(t *testing.T) {
+	f := newExternalFixture(t)
+	state := filepath.Join(f.allowed, "codex-state")
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.ecfg.Executors["codex"] = config.ExecutorSpec{Driver: config.DriverCodexApp, Command: os.Args[0], Env: map[string]string{
+		acpfake.CodexEnvVar:      "1",
+		acpfake.CodexStateEnvVar: state,
+	}}
+	key := "discord:owner:threads:steer"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "codex" })
+	th := f.thread(key)
+	var once sync.Once
+	start := time.Now()
+	inject := func() []provider.Message {
+		var out []provider.Message
+		if time.Since(start) > 500*time.Millisecond {
+			once.Do(func() { out = []provider.Message{provider.UserMessage("use the other file")} })
+		}
+		return out
+	}
+	reply, err := th.run(context.Background(), "SLOW", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", inject, string(WakeSession))
+	if err != nil || reply != "steered: use the other file" {
+		t.Fatalf("reply %q, %v", reply, err)
+	}
+	sess, err := f.mgr.cfg.Sessions.Reload(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roles []string
+	for _, m := range sess.Messages {
+		roles = append(roles, m.Role+":"+strings.SplitN(m.Content, "\n", 2)[0])
+	}
+	if len(sess.Messages) != 3 || sess.Messages[1].Content != "use the other file" {
+		t.Fatalf("session = %q", roles)
+	}
+}
+
+func TestExternalExecutorsGuideOnlyWhereUsable(t *testing.T) {
+	f := newExternalFixture(t)
+	f.ecfg.Executors["cc"] = config.ExecutorSpec{Driver: config.DriverClaudeCLI, Command: "claude"}
+	f.ecfg.Executors["cx"] = config.ExecutorSpec{Driver: config.DriverCodexApp, Command: "codex"}
+	if g := f.thread("discord:group").externalExecutorsGuide(); g != "" {
+		t.Fatalf("group chat got the guide: %q", g)
+	}
+	g := f.thread("discord:owner").externalExecutorsGuide()
+	for _, want := range []string{"## External executors", "cx takes it mid-turn", "fake stops its current step", "cc receives it after turn_ended"} {
+		if !strings.Contains(g, want) {
+			t.Fatalf("guide missing %q:\n%s", want, g)
+		}
+	}
+	if strings.Contains(g, "{{") {
+		t.Fatalf("unrendered placeholder:\n%s", g)
 	}
 }
