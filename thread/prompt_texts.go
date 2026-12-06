@@ -57,7 +57,7 @@ var (
 	promptCrossThreadDispatchReq = prompts.Declare("notices/cross-thread-dispatch-required", prompts.WithVars("PEER_SESSION"))
 	promptOperatorStop           = prompts.Declare("notices/operator-stop", prompts.OneLine())
 	promptPinRequest             = prompts.Declare("notices/pin-request", prompts.WithVars("PINS_DIR", "MESSAGE"))
-	promptExternalPreamble       = prompts.Declare("notices/external-preamble", prompts.WithVars("READ_FIRST", "BRIEF", "TASK"))
+	promptExternalPreamble       = prompts.Declare("notices/external-preamble", prompts.WithVars("READ_FIRST", "INSTRUCTIONS", "SKILL_DIRS", "WORKSPACE", "SESSION_KEY", "SESSION_DIR", "TASK"))
 	promptExternalGuide          = prompts.Declare("notices/external-executors-guide", prompts.WithVars("STEERING"))
 	promptCompressedWithID       = prompts.Declare("notices/compressed-with-id", prompts.OneLine(), prompts.WithVars("MESSAGE_ID"))
 	promptCompressed             = prompts.Declare("notices/compressed", prompts.OneLine())

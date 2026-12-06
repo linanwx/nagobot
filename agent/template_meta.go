@@ -45,11 +45,6 @@ type TemplateMeta struct {
 	TierLossyMode     string                `yaml:"tier_lossy_mode,omitempty"`    // lossy compression mode: "slide_window" (phase 1) | "ratio" (future)
 	TierLossyKeep     int                   `yaml:"tier_lossy_keep,omitempty"`    // slide_window: last N user-assistant turns to retain
 	DisableTools      bool                  `yaml:"disable_tools,omitempty"`      // when true, the agent runs with no tools (the tool list is not constructed)
-	// ExternalBrief is what an external executor (agy, Claude Code, Codex)
-	// gets in place of this template's body when a thread.models executor
-	// rule routes the agent there: the body is written for nagobot's own
-	// tools and would mislead another agent.
-	ExternalBrief string `yaml:"external_brief,omitempty"`
 }
 
 // ParseTokenAmount parses a human-readable token count.

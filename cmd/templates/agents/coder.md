@@ -2,12 +2,6 @@
 name: coder
 description: Coding agent for writing, debugging, and refactoring code. Bound to a code-specialized model.
 specialty: [code]
-external_brief: |-
-  This task is coding. Read the relevant code before changing it and match its style.
-  Make the smallest change that does what is asked; do not refactor or add features around it.
-  Build and run the relevant tests before you call it done; if a test fails, find the root cause.
-  Do not add dependencies the task did not ask for.
-  Report what you changed (files and why), how you verified it, and anything left to do.
 sections: [user_memory_section]
 ---
 
