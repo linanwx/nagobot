@@ -18,6 +18,7 @@ const ExecutorNative = "native"
 const (
 	DriverACP       = "acp"        // Agent Client Protocol over stdio (agy acp, any ACP agent)
 	DriverClaudeCLI = "claude-cli" // `claude -p --output-format stream-json`, one process per turn
+	DriverCodexApp  = "codex-app"  // `codex app-server` JSON-RPC, one process per child
 )
 
 // ExecutorsConfig configures external agents that can run a subagent's turns
@@ -79,9 +80,9 @@ func (e *ExecutorsConfig) Validate() error {
 			return fmt.Errorf("executors: name %q must not contain spaces, ':' or '/'", name)
 		}
 		switch spec.Driver {
-		case DriverACP, DriverClaudeCLI:
+		case DriverACP, DriverClaudeCLI, DriverCodexApp:
 		default:
-			return fmt.Errorf("executors.%s: unknown driver %q (supported: %s, %s)", name, spec.Driver, DriverACP, DriverClaudeCLI)
+			return fmt.Errorf("executors.%s: unknown driver %q (supported: %s, %s, %s)", name, spec.Driver, DriverACP, DriverClaudeCLI, DriverCodexApp)
 		}
 		if strings.TrimSpace(spec.Command) == "" {
 			return fmt.Errorf("executors.%s: command is required", name)
