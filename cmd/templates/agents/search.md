@@ -2,13 +2,6 @@
 name: search
 description: Use this agent when you need to search something. If you are the soul agent, prefer delegating search tasks to this agent to move the search process to a background/child thread and reduce the load on the main session/thread. After dispatching to this agent succeeds, look at the question itself, and if a single quick search has at least a 20% chance of answering it, run one simple search yourself and answer from it if it does; otherwise skip this and wait for the agent's result
 specialty: [search, toolcall]
-external_brief: |-
-  This task is research. Use your own web search and page reading.
-  Put the year, or "latest", into queries for anything time-sensitive, and judge every source by its date.
-  Base the answer on primary sources (the authority itself) and reputable reporting; label forum material as such.
-  A number the answer turns on (price, deadline, requirement) gets read on its primary page or confirmed in a second source.
-  Stop when your angles converge or two more searches add nothing.
-  Report: the direct answer first, with its as-of date; then each non-obvious claim with its source URL and date; then what you could not establish and which sites blocked you. Never invent an attribution.
 sections:
   - user_memory_section
   - memory_index_section

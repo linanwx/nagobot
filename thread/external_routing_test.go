@@ -1,13 +1,16 @@
 package thread
 
 import (
+	"context"
 	"os"
-	"path/filepath"
 	"strings"
+	"path/filepath"
 	"testing"
 
 	"github.com/linanwx/nagobot/agent"
 	"github.com/linanwx/nagobot/config"
+	"github.com/linanwx/nagobot/session"
+	"github.com/linanwx/nagobot/tools"
 )
 
 func newRoutingTestAgents(t *testing.T, workspace string) *agent.AgentRegistry {
@@ -17,7 +20,7 @@ func newRoutingTestAgents(t *testing.T, workspace string) *agent.AgentRegistry {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"search.md": "---\nname: search\ndescription: s\nspecialty: [search, toolcall]\nexternal_brief: Search the web and cite sources.\n---\nbody\n",
+		"search.md": "---\nname: search\ndescription: s\nspecialty: [search, toolcall]\n---\nbody\n",
 		"coder.md":  "---\nname: coder\ndescription: c\nspecialty: [toolcall]\n---\nbody\n",
 	}
 	for name, body := range files {
@@ -68,10 +71,24 @@ func TestExecutorRuleRoutesAgentBySpecialty(t *testing.T) {
 	if r := config.FindModelRule(f.rules, config.ModelRuleSpecialty, "search"); r != nil {
 		t.Fatalf("FindModelRule returned an executor rule: %+v", r)
 	}
-	if b := owner.externalBrief("search"); !strings.Contains(b, "cite sources") {
-		t.Fatalf("brief = %q", b)
+}
+
+func TestExternalFirstPromptCarriesTheAgentsInstructions(t *testing.T) {
+	f := newExternalFixture(t)
+	key := "discord:owner:threads:find"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "fake" })
+	th := f.thread(key)
+	a, err := f.mgr.cfg.Agents.New("search")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if b := owner.externalBrief("coder"); b != "" {
-		t.Fatalf("coder brief = %q", b)
+	th.Agent = a
+	th.tools = tools.NewRegistry()
+	if _, err := th.run(context.Background(), "look it up", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession)); err != nil {
+		t.Fatal(err)
+	}
+	p := readFakePrompts(t, f.logPath)[0]["text"]
+	if !strings.Contains(p, "\nbody\n") || !strings.Contains(p, "look it up") || !strings.Contains(p, "SESSIONKEY = "+key) {
+		t.Fatalf("first prompt lacks the agent's instructions: %q", p)
 	}
 }

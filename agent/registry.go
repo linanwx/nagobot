@@ -186,7 +186,6 @@ func loadAgentsFromDir(dir string, dest map[string]*AgentDef) {
 			TierLossyMode:     tierLossyMode,
 			TierLossyKeep:     tierLossyKeep,
 			DisableTools:      meta.DisableTools,
-			ExternalBrief:     strings.TrimSpace(meta.ExternalBrief),
 		}
 	}
 }

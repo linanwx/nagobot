@@ -161,9 +161,13 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	prompt := task
 	if newAgentSession {
 		prompt = promptExternalPreamble.Render(prompts.Vars{
-			"READ_FIRST": t.externalReadingList(root, rootDir),
-			"BRIEF":      t.externalBrief(meta.Agent),
-			"TASK":       task,
+			"READ_FIRST":   t.externalReadingList(root, rootDir),
+			"INSTRUCTIONS": t.externalInstructions(),
+			"SKILL_DIRS":   t.externalSkillDirs(),
+			"WORKSPACE":    t.cfg().Workspace,
+			"SESSION_KEY":  t.sessionKey,
+			"SESSION_DIR":  sessionDir,
+			"TASK":         task,
 		})
 	}
 
@@ -761,16 +765,32 @@ func (t *Thread) routedExecutor(agentName, root string, ecfg *config.ExecutorsCo
 	return "", "", false
 }
 
-// externalBrief renders the routed agent's external_brief for the preamble,
-// or "" when it has none.
-func (t *Thread) externalBrief(agentName string) string {
+// externalSkillDirs lists where skill files live, builtin first (it wins on
+// a name conflict, as in the registry).
+func (t *Thread) externalSkillDirs() string {
 	cfg := t.cfg()
-	if agentName == "" || cfg.Agents == nil {
-		return ""
+	var dirs []string
+	for _, d := range []string{cfg.BuiltinSkillsDir, cfg.SkillsDir} {
+		if d != "" {
+			dirs = append(dirs, d+"/<name>/SKILL.md")
+		}
 	}
-	def := cfg.Agents.Def(agentName)
-	if def == nil || def.ExternalBrief == "" {
-		return ""
+	if len(dirs) == 0 {
+		return "(no skills directory configured)"
 	}
-	return "\n" + def.ExternalBrief + "\n"
+	return strings.Join(dirs, " or ")
+}
+
+// externalInstructions is the system prompt nagobot would give this agent
+// natively (template, global sections, the person's memory), sent once in the
+// first prompt of a new agent session. It names nagobot tools the external
+// agent does not have; the preamble tells it to use its own equivalents.
+func (t *Thread) externalInstructions() string {
+	t.mu.Lock()
+	hasAgent := t.Agent != nil
+	t.mu.Unlock()
+	if !hasAgent {
+		return "(none)"
+	}
+	return t.buildSystemPrompt()
 }
