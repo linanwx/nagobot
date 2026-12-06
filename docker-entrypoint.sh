@@ -25,6 +25,23 @@ EOF
   echo "Bootstrapped ${CONFIG_FILE} (provider=${NAGOBOT_PROVIDER:-deepseek})"
 fi
 
+# External executor CLIs keep their logins in the data mount (the image sets
+# CLAUDE_CONFIG_DIR and CODEX_HOME there). agy has no home override, so its
+# ~/.gemini and ~/.config/antigravity are links into the mount. A real
+# directory left by an older run is moved in once, not overwritten.
+AGENTS_DIR="${CONFIG_DIR}/agents"
+mkdir -p "${CLAUDE_CONFIG_DIR:-$AGENTS_DIR/claude}" "${CODEX_HOME:-$AGENTS_DIR/codex}" \
+  "$AGENTS_DIR/agy/gemini" "$AGENTS_DIR/agy/config-antigravity" "${HOME}/.config"
+link_into_mount() {
+  src="$1"; dst="$2"
+  if [ -d "$src" ] && [ ! -L "$src" ]; then
+    cp -a "$src/." "$dst/" && rm -rf "$src"
+  fi
+  [ -L "$src" ] || ln -s "$dst" "$src"
+}
+link_into_mount "${HOME}/.gemini" "$AGENTS_DIR/agy/gemini"
+link_into_mount "${HOME}/.config/antigravity" "$AGENTS_DIR/agy/config-antigravity"
+
 # Template sync only matters for the long-running daemon; one-off CLI
 # invocations (--version, cron, set-model) skip it.
 if [ "$1" = "serve" ]; then
