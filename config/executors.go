@@ -16,7 +16,8 @@ const ExecutorNative = "native"
 // Executor drivers. A driver is the wire protocol nagobot speaks to the
 // external program; the executor NAME is what dispatch and meta.json use.
 const (
-	DriverACP = "acp" // Agent Client Protocol over stdio (agy acp, any ACP agent)
+	DriverACP       = "acp"        // Agent Client Protocol over stdio (agy acp, any ACP agent)
+	DriverClaudeCLI = "claude-cli" // `claude -p --output-format stream-json`, one process per turn
 )
 
 // ExecutorsConfig configures external agents that can run a subagent's turns
@@ -78,9 +79,9 @@ func (e *ExecutorsConfig) Validate() error {
 			return fmt.Errorf("executors: name %q must not contain spaces, ':' or '/'", name)
 		}
 		switch spec.Driver {
-		case DriverACP:
+		case DriverACP, DriverClaudeCLI:
 		default:
-			return fmt.Errorf("executors.%s: unknown driver %q (supported: %s)", name, spec.Driver, DriverACP)
+			return fmt.Errorf("executors.%s: unknown driver %q (supported: %s, %s)", name, spec.Driver, DriverACP, DriverClaudeCLI)
 		}
 		if strings.TrimSpace(spec.Command) == "" {
 			return fmt.Errorf("executors.%s: command is required", name)

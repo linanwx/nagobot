@@ -100,6 +100,17 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 				ReadRoots:       []string{rootDir, sessionDir},
 				WriteRoots:      []string{cwd},
 			})
+		case config.DriverClaudeCLI:
+			return extagent.DialClaude(dctx, extagent.ClaudeOptions{
+				Name:            meta.Executor,
+				Command:         spec.Command,
+				Args:            spec.Args,
+				Env:             spec.Env,
+				Cwd:             cwd,
+				ResumeSessionID: meta.ExecutorSessionID,
+				Model:           model,
+				ReadRoots:       []string{rootDir},
+			})
 		}
 		return nil, fmt.Errorf("executor %q: unsupported driver %q", meta.Executor, spec.Driver)
 	})
@@ -141,6 +152,10 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	metrics.BeginLLMCall(time.Now())
 	res, perr := conn.Prompt(turnCtx, prompt, obs.handle)
 	metrics.EndLLMCall()
+	// Some drivers learn the agent's session id only once it ran.
+	if id := conn.SessionID(); id != "" && id != session.ReadMeta(sessionDir).ExecutorSessionID {
+		session.UpdateMeta(sessionDir, func(m *session.Meta) { m.ExecutorSessionID = id })
+	}
 	if richStream {
 		defer sink.Stream(StreamEvent{Type: sysmsg.StreamTurnEnd})
 	}
