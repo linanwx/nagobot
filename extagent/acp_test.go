@@ -16,6 +16,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv(acpfake.EnvVar) != "" {
 		acpfake.Main()
 	}
+	if os.Getenv(acpfake.ClaudeEnvVar) != "" {
+		acpfake.ClaudeMain()
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }
 

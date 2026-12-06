@@ -17,6 +17,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv(acpfake.EnvVar) != "" {
 		acpfake.Main()
 	}
+	if os.Getenv(acpfake.ClaudeEnvVar) != "" {
+		acpfake.ClaudeMain()
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }
 
@@ -233,5 +237,38 @@ func TestExternalTurnRunsInTheAgent(t *testing.T) {
 
 	if th.lastTurnMetrics == nil || th.lastTurnMetrics.TotalToolCalls < 1 {
 		t.Fatalf("progress metrics not fed: %+v", th.lastTurnMetrics)
+	}
+}
+
+// The claude-cli driver learns nothing up front and runs a process per
+// turn; through run() it must still send the reading list once and resume
+// the same Claude Code session on the next turn.
+func TestExternalTurnOnClaudeDriver(t *testing.T) {
+	f := newExternalFixture(t)
+	f.ecfg.Executors["claude"] = config.ExecutorSpec{Driver: config.DriverClaudeCLI, Command: os.Args[0], Env: map[string]string{
+		acpfake.ClaudeEnvVar: "1",
+		acpfake.LogEnvVar:    f.logPath,
+		"CLAUDE_CONFIG_DIR":  filepath.Join(f.allowed, "cc"),
+	}}
+	key := "discord:owner:threads:cc"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "claude" })
+	th := f.thread(key)
+	ctx := context.Background()
+	if _, err := th.run(ctx, "first", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession)); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := th.run(ctx, "second", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
+	if err != nil || reply != "echo: second" {
+		t.Fatalf("second: %q %v", reply, err)
+	}
+	p := readFakePrompts(t, f.logPath)
+	if !strings.Contains(p[0]["text"], "You are running as a subagent") || p[0]["mode"] != "new" {
+		t.Fatalf("first prompt: %+v", p[0])
+	}
+	if p[1]["text"] != "second" || p[1]["mode"] != "resume" || p[1]["sessionId"] != p[0]["sessionId"] {
+		t.Fatalf("second prompt: %+v", p[1])
+	}
+	if got := session.ReadMeta(f.mgr.SessionDir(key)).ExecutorSessionID; got != p[0]["sessionId"] {
+		t.Fatalf("meta session id = %q", got)
 	}
 }
