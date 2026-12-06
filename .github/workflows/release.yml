@@ -26,7 +26,10 @@ env:
   RELEASE_TAG: ${{ inputs.version || github.ref_name }}
 
 jobs:
-  release:
+  # The dispatch checks run alone, in seconds, so the image builds can start
+  # right after them instead of waiting for five platforms of binaries to
+  # compile. Everything that publishes still needs this job.
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Validate dispatch
@@ -46,6 +49,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  release:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
@@ -78,7 +85,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-
   # One runner per architecture, each building natively, then a merge job that
   # stitches the two digests into one multi-arch tag.
   #
@@ -93,9 +99,11 @@ jobs:
   # --platform=$BUILDPLATFORM and cross-compiles. On a native arm64 runner that
   # pin simply becomes a no-op.
   docker:
-    # After `release`, so a dispatch rejected by its validation step (or a
-    # failed binary build) never publishes an image under that tag.
-    needs: release
+    # After `validate` only: a rejected dispatch never builds, and the image is
+    # only TAGGED by docker-merge, which also waits for `release`, so a failed
+    # binary build still never publishes a tag. Until then each leg's image is
+    # an untagged digest.
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +121,23 @@ jobs:
 
       - name: Derive platform slug
         run: echo "PLATFORM_SLUG=${{ matrix.platform }}" | tr '/' '-' >> "$GITHUB_ENV"
+
+      # The binary is compiled here, on the runner, and handed to the image as
+      # dist/nagobot (Dockerfile: BINARY_SOURCE=prebuilt). Inside the image it
+      # was recompiled from scratch on every release, with no Go build cache;
+      # here setup-go restores one. Each runner is the target architecture, so
+      # this is a native build.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - name: Build binary
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 go build \
+            -ldflags="-s -w -X github.com/linanwx/nagobot/cmd.Version=${RELEASE_TAG}" \
+            -o dist/nagobot .
 
       - uses: docker/setup-buildx-action@v3
 
@@ -132,9 +157,16 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             VERSION=${{ env.RELEASE_TAG }}
+            BINARY_SOURCE=prebuilt
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/nagobot,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ env.PLATFORM_SLUG }}
-          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_SLUG }}
+          # Registry cache, not type=gha. GHA caches are scoped to the ref that
+          # wrote them, and a tag run can read only its own and the default
+          # branch's. Releases run on tags and nothing builds on main, so every
+          # release wrote ~1GB of cache that no later release could read, and
+          # rebuilt apt, pip and chromium from nothing. A cache image in ghcr
+          # has no ref scope: every tag and branch build reads the last one.
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/nagobot:buildcache-${{ env.PLATFORM_SLUG }}
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/nagobot:buildcache-${{ env.PLATFORM_SLUG }},mode=max,image-manifest=true,oci-mediatypes=true
 
       # The file NAME carries the digest, stripped of its "sha256:" prefix — the
       # merge job re-adds that prefix when it rebuilds the references, so
@@ -154,7 +186,9 @@ jobs:
 
   docker-merge:
     runs-on: ubuntu-latest
-    needs: docker
+    # `release` too: a tag is applied only once the binaries built and, for a
+    # real release, the GitHub release exists.
+    needs: [docker, release]
     permissions:
       contents: read
       packages: write
