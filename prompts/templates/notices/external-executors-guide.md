@@ -1,5 +1,5 @@
 ---
-note: "Rendered into the dispatch system-prompt section only in sessions that may use an external executor (executors.allowedRoots); everywhere else the section gets nothing. STEERING is derived from each available executor's driver. Line breaks are kept."
+note: "Rendered into the dispatch system-prompt section only in sessions that may use an external executor (executors.allowedRoots; empty means every session); everywhere else the section gets nothing. STEERING is derived from each available executor's driver. Line breaks are kept."
 ---
 ## External executors
 

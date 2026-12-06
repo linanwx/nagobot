@@ -47,7 +47,7 @@ Then enable them in `config.yaml`:
 
 ```yaml
 executors:
-  allowedRoots: ["discord:<your user id>"]   # only your own sessions
+  allowedRoots: ["discord:<your user id>"]   # only your own sessions; omit (or "*") for every session
   executors:
     antigravity: {driver: agy-cli, command: agy, model: gemini-4-neon-high}
     claude:      {driver: claude-cli, command: claude}

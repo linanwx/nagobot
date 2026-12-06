@@ -24,8 +24,8 @@ const (
 
 // ExecutorsConfig configures external agents that can run a subagent's turns
 // in place of the native Runner. An external executor is the user's own
-// membership-backed agent CLI, so it is restricted to the user's own sessions
-// (AllowedRoots) and never offered to group chats.
+// membership-backed agent CLI. AllowedRoots can restrict it to the owner's own
+// sessions; left empty, every session (group chats included) may use it.
 type ExecutorsConfig struct {
 	// Default is the executor a new subagent gets when dispatch names none.
 	// Empty means native.
@@ -35,7 +35,9 @@ type ExecutorsConfig struct {
 	Executors map[string]ExecutorSpec `json:"executors,omitempty" yaml:"executors,omitempty"`
 	// AllowedRoots lists root session keys whose subagents may use an external
 	// executor. A child key is matched by its root (the part before the first
-	// :threads: / :fork:). Empty means no session may use one.
+	// :threads: / :fork:). Empty, or a "*" entry, means every session may use
+	// one, group chats included: the owner's membership quota is then shared
+	// with everyone who talks to the bot.
 	AllowedRoots []string `json:"allowedRoots,omitempty" yaml:"allowedRoots,omitempty"`
 	// AllowedDirs lists directories an external executor may be pointed at as
 	// its working directory, and may write under. Empty means only the
@@ -135,7 +137,10 @@ func (e *ExecutorsConfig) Spec(name string) (ExecutorSpec, bool) {
 // RootAllowed reports whether a session rooted at rootKey may use an external
 // executor.
 func (e *ExecutorsConfig) RootAllowed(rootKey string) bool {
-	return e != nil && slices.Contains(e.AllowedRoots, rootKey)
+	if e == nil {
+		return false
+	}
+	return len(e.AllowedRoots) == 0 || slices.Contains(e.AllowedRoots, "*") || slices.Contains(e.AllowedRoots, rootKey)
 }
 
 // DirAllowed reports whether dir is inside one of AllowedDirs.
