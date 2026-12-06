@@ -70,7 +70,7 @@ func isEndpointChannel(name string) bool {
 
 // dispatchParamKeys is every params key any target understands, in the order
 // errors report them. A key outside this list is rejected by name.
-var dispatchParamKeys = []string{"agent", "task_id", "provider", "model", "session_key", "channel", "user_id"}
+var dispatchParamKeys = []string{"agent", "task_id", "provider", "model", "executor", "cwd", "session_key", "channel", "user_id"}
 
 // acceptedFields is the per-target whitelist of params keys. It is a
 // WHITELIST, not a per-branch reject list, and that is the whole point: a key
@@ -80,8 +80,8 @@ var dispatchParamKeys = []string{"agent", "task_id", "provider", "model", "sessi
 // acceptance while its intended delivery never happened.
 var acceptedFields = map[DispatchTarget]map[string]bool{
 	TargetCallerSession: {},
-	TargetSubagent:      {"agent": true, "task_id": true, "provider": true, "model": true},
-	TargetSubagentFork:  {"agent": true, "task_id": true, "provider": true, "model": true},
+	TargetSubagent:      {"agent": true, "task_id": true, "provider": true, "model": true, "executor": true, "cwd": true},
+	TargetSubagentFork:  {"agent": true, "task_id": true, "provider": true, "model": true, "executor": true, "cwd": true},
 	TargetSession:       {"session_key": true, "channel": true, "user_id": true},
 }
 
@@ -138,6 +138,8 @@ var dispatchFieldHints = map[string]string{
 	"task_id":     "agent/task_id belong to " + targetsAccepting("task_id"),
 	"provider":    "the provider+model override applies to " + targetsAccepting("provider") + " only",
 	"model":       "the provider+model override applies to " + targetsAccepting("model") + " only",
+	"executor":    "executor (native or an external agent) applies to " + targetsAccepting("executor") + " only",
+	"cwd":         "cwd (an external executor's working directory) applies to " + targetsAccepting("cwd") + " only",
 	"session_key": "session_key addresses an existing session via to=session",
 	"channel":     "channel+user_id address a channel endpoint via to=session",
 	"user_id":     "channel+user_id address a channel endpoint via to=session",
@@ -263,8 +265,18 @@ type DispatchHost interface {
 	AgentExists(name string) bool
 	SessionExists(key string) bool
 	SendToCaller(ctx context.Context, body string) error
-	CreateOrWakeSubagent(ctx context.Context, agent, taskID, body, overrideProvider, overrideModel string) (sessionKey, note string, err error)
-	CreateOrWakeFork(ctx context.Context, agent, taskID, body, overrideProvider, overrideModel string) (sessionKey, note string, err error)
+	CreateOrWakeSubagent(ctx context.Context, agent, taskID, body, overrideProvider, overrideModel, executor, cwd string) (sessionKey, note string, err error)
+	CreateOrWakeFork(ctx context.Context, agent, taskID, body, overrideProvider, overrideModel, executor, cwd string) (sessionKey, note string, err error)
+	// ValidateChildExecutor reports whether the subagent/fork child named by
+	// taskID would run on an external executor (Antigravity, Claude Code,
+	// Codex) and refuses executor parameters that cannot apply: an unknown
+	// executor, a conversation not allowed to use one, a cwd outside the
+	// allowed directories, or any change to an existing child's binding.
+	ValidateChildExecutor(fork bool, taskID, executor, cwd, provider, model string) (external bool, err error)
+	// AvailableExecutors lists the external executors this session's children
+	// may use, sorted, and the one a new child gets when none is named ("" or
+	// "native" for native). Empty when external executors are not enabled here.
+	AvailableExecutors() (names []string, defaultName string)
 	// ValidateModelOverride reports whether (provider, model) is a usable model
 	// override for a subagent/fork wake: the provider must have a configured API
 	// key and the model must be in that provider's whitelist. Returns a
@@ -317,10 +329,28 @@ func (t *DispatchTool) Def() provider.ToolDef {
 		Type: "function",
 		Function: provider.FunctionDef{
 			Name:        "dispatch",
-			Description: promptToolDispatch.Describe(params, prompts.Vars{"TASK_ID_TARGETS": targetsAccepting("task_id")}),
+			Description: promptToolDispatch.Describe(params, prompts.Vars{"TASK_ID_TARGETS": targetsAccepting("task_id"), "EXECUTORS": t.executorsPhrase()}),
 			Parameters:  params,
 		},
 	}
+}
+
+// executorsPhrase renders which external executors this session may use, for
+// the params description. It is derived per session (executors are limited to
+// the owner's own conversations), so a session without any is told plainly to
+// leave the key out rather than shown names it would be refused.
+func (t *DispatchTool) executorsPhrase() string {
+	if t.host == nil {
+		return "none are enabled in this conversation, so leave executor and cwd out"
+	}
+	names, def := t.host.AvailableExecutors()
+	if len(names) == 0 {
+		return "none are enabled in this conversation, so leave executor and cwd out"
+	}
+	if def == "" {
+		def = "native"
+	}
+	return "available here: native, " + strings.Join(names, ", ") + "; a new task_id with none named gets " + def
 }
 
 var taskIDRegex = regexp.MustCompile(`^[a-z0-9_-]+$`)
@@ -503,7 +533,11 @@ func (t *DispatchTool) validateOne(send DispatchSend, currentSession string) str
 		if agent := send.Params["agent"]; agent != "" && !t.host.AgentExists(agent) {
 			return fmt.Sprintf("agent %q not found — leave params.agent out to use the session default", agent)
 		}
-		if p, m := send.Params["provider"], send.Params["model"]; p != "" || m != "" {
+		external, err := t.host.ValidateChildExecutor(send.To == TargetSubagentFork, taskID, send.Params["executor"], send.Params["cwd"], send.Params["provider"], send.Params["model"])
+		if err != nil {
+			return err.Error()
+		}
+		if p, m := send.Params["provider"], send.Params["model"]; !external && (p != "" || m != "") {
 			if p == "" || m == "" {
 				return "params.provider and params.model must be set together for a model override"
 			}
@@ -582,14 +616,14 @@ func (t *DispatchTool) execute(ctx context.Context, send DispatchSend) (Executed
 		}, nil
 	case TargetSubagent:
 		p := send.Params
-		key, note, err := t.host.CreateOrWakeSubagent(ctx, p["agent"], p["task_id"], send.Body, p["provider"], p["model"])
+		key, note, err := t.host.CreateOrWakeSubagent(ctx, p["agent"], p["task_id"], send.Body, p["provider"], p["model"], p["executor"], p["cwd"])
 		if err != nil {
 			return ExecutedItem{}, err
 		}
 		return ExecutedItem{To: TargetSubagent, SessionKey: key, Note: note}, nil
 	case TargetSubagentFork:
 		p := send.Params
-		key, note, err := t.host.CreateOrWakeFork(ctx, p["agent"], p["task_id"], send.Body, p["provider"], p["model"])
+		key, note, err := t.host.CreateOrWakeFork(ctx, p["agent"], p["task_id"], send.Body, p["provider"], p["model"], p["executor"], p["cwd"])
 		if err != nil {
 			return ExecutedItem{}, err
 		}

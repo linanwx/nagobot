@@ -28,6 +28,13 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 		return "", nil
 	}
 
+	// A session bound to an external executor (meta.json, set once at the
+	// dispatch that created it) runs its turn in that agent instead of the
+	// Runner: no system prompt, history, hooks or provider are involved.
+	if meta, external := t.boundExecutor(); external {
+		return t.runExternalTurn(ctx, meta, userMessage, userMessageID, sink, callerSink, callerKey, wakeSource)
+	}
+
 	cfg := t.cfg()
 	systemPrompt := t.buildSystemPrompt()
 	systemPromptTokens := EstimateMessageTokens(provider.SystemMessage(systemPrompt))
@@ -115,11 +122,6 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 		t.currentCallerKey = ""
 		t.mu.Unlock()
 	}()
-	p := t.resolveProvider()
-	if p == nil {
-		return noProviderMessage(), nil
-	}
-
 	// Incremental persistence: save each message as it arrives during the agentic loop.
 	var persistMsg func(m provider.Message)
 	if sess != nil {
@@ -131,6 +133,11 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 				logger.Warn("incremental save failed", "key", t.sessionKey, "err", err)
 			}
 		}
+	}
+
+	p := t.resolveProvider()
+	if p == nil {
+		return noProviderMessage(), nil
 	}
 
 	response, _, usage, _, providerLabel, modelLabel, err := t.executeRunner(ctx, runCtx, p, metrics, messages, sink, msgSink, injectFn, persistMsg)

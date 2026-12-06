@@ -33,8 +33,9 @@ type Config struct {
 	Logging   LoggingConfig     `json:"logging,omitempty" yaml:"logging,omitempty"`
 	Cron      []cronpkg.Job     `json:"cron,omitempty" yaml:"cron,omitempty"`
 	SkillHub  SkillHubConfig    `json:"skillHub,omitempty" yaml:"skillHub,omitempty"`
-	R2        *R2Config         `json:"r2,omitempty" yaml:"r2,omitempty"`   // Cloudflare R2 object storage for upload-html and other public file hosting
-	Env       map[string]string `json:"env,omitempty" yaml:"env,omitempty"` // injected into os.Environ on Load; overrides existing env
+	R2        *R2Config         `json:"r2,omitempty" yaml:"r2,omitempty"`               // Cloudflare R2 object storage for upload-html and other public file hosting
+	Executors *ExecutorsConfig  `json:"executors,omitempty" yaml:"executors,omitempty"` // external agent executors (Antigravity, Claude Code, Codex) for subagents
+	Env       map[string]string `json:"env,omitempty" yaml:"env,omitempty"`             // injected into os.Environ on Load; overrides existing env
 
 	// Hot-reload support for sessionTimezones.
 	sessionTimezonesMu       sync.Mutex        `yaml:"-" json:"-"`

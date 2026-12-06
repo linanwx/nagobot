@@ -3,6 +3,7 @@ package thread
 import (
 	"context"
 	"fmt"
+	"github.com/linanwx/nagobot/extagent"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -24,8 +25,9 @@ type Manager struct {
 	mu             sync.Mutex
 	threads        map[string]*Thread
 	maxConcurrency int
-	signal         chan struct{} // aggregated notification from all threads
-	turnEndHook    func(TurnEnd) // optional observer of finished turns; see SetTurnEndHook
+	signal         chan struct{}  // aggregated notification from all threads
+	turnEndHook    func(TurnEnd)  // optional observer of finished turns; see SetTurnEndHook
+	extPool        *extagent.Pool // live external agent processes, one per bound session
 }
 
 // TurnEnd describes a turn that has just finished, as handed to the turn-end
@@ -68,11 +70,15 @@ func NewManager(cfg *ThreadConfig) *Manager {
 		threads:        make(map[string]*Thread),
 		maxConcurrency: defaultMaxConcurrency,
 		signal:         make(chan struct{}, 1),
+		extPool:        extagent.NewPool(),
 	}
 }
 
 // Shutdown performs cleanup of managed resources (e.g. flushes message counts).
 func (m *Manager) Shutdown() {
+	if m.extPool != nil {
+		m.extPool.CloseAll()
+	}
 	if m.cfg.Sessions != nil && m.cfg.Sessions.Counts != nil {
 		m.cfg.Sessions.Counts.Stop()
 	}

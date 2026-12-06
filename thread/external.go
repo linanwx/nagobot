@@ -1,0 +1,554 @@
+package thread
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/linanwx/nagobot/config"
+	"github.com/linanwx/nagobot/extagent"
+	"github.com/linanwx/nagobot/logger"
+	"github.com/linanwx/nagobot/prompts"
+	"github.com/linanwx/nagobot/provider"
+	"github.com/linanwx/nagobot/session"
+	sysmsg "github.com/linanwx/nagobot/thread/msg"
+)
+
+// External executors run a subagent's turns in an outside agent (Antigravity,
+// Claude Code, Codex) instead of the native Runner. The binding lives in the
+// child session's meta.json, written once by the dispatch that creates the
+// session; run() consults it before resolving a provider.
+//
+// What stays the same as a native child: the turn's user message is written
+// ahead to session.jsonl, the final reply is persisted as an assistant entry,
+// ExecMetrics is fed so the progress scanner reports on it, and the turn end
+// notifies the parent through the usual turn-end hook. What differs: the
+// agent keeps its own conversation (resumed by session id), so nagobot sends
+// only the new message each turn, and nagobot's tools, compression and
+// system prompt do not apply.
+
+// boundExecutor returns the session's external executor binding, or ok=false
+// for a native session.
+func (t *Thread) boundExecutor() (session.Meta, bool) {
+	if t.mgr == nil {
+		return session.Meta{}, false
+	}
+	meta := session.ReadMeta(t.mgr.SessionDir(t.sessionKey))
+	if meta.Executor == "" || meta.Executor == config.ExecutorNative {
+		return meta, false
+	}
+	return meta, true
+}
+
+func (t *Thread) executorsConfig() *config.ExecutorsConfig {
+	if fn := t.cfg().ExecutorsFn; fn != nil {
+		return fn()
+	}
+	return nil
+}
+
+// externalScratchDir is the default working directory for an external agent
+// when dispatch named no cwd: a per-session directory nothing else uses.
+func externalScratchDir(sessionDir string) string {
+	return filepath.Join(sessionDir, "work")
+}
+
+// runExternal runs one turn of a session bound to an external executor.
+func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage string, metrics *ExecMetrics, sink SinkSet, wakeSource string, persistMsg func(provider.Message)) (string, provider.Usage, error) {
+	ecfg := t.executorsConfig()
+	spec, ok := ecfg.Spec(meta.Executor)
+	if !ok {
+		return "", provider.Usage{}, fmt.Errorf("session is bound to executor %q, which is no longer configured", meta.Executor)
+	}
+	root, _ := userFacingAncestor(t.sessionKey)
+	if !ecfg.RootAllowed(root) {
+		return "", provider.Usage{}, fmt.Errorf("executor %q is not allowed for sessions under %s (executors.allowedRoots)", meta.Executor, root)
+	}
+
+	sessionDir := t.mgr.SessionDir(t.sessionKey)
+	cwd := meta.ExecutorCwd
+	if cwd == "" {
+		cwd = externalScratchDir(sessionDir)
+	}
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		return "", provider.Usage{}, fmt.Errorf("executor cwd: %w", err)
+	}
+	rootDir := t.mgr.SessionDir(root)
+
+	model := meta.ExecutorModel
+	if model == "" {
+		model = spec.Model
+	}
+
+	lease, err := t.mgr.extPool.Acquire(ctx, t.sessionKey, ecfg.MaxConcurrentOrDefault(), func(dctx context.Context) (extagent.Conn, error) {
+		switch spec.Driver {
+		case config.DriverACP:
+			return extagent.DialACP(dctx, extagent.ACPOptions{
+				Name:            meta.Executor,
+				Command:         spec.Command,
+				Args:            spec.Args,
+				Env:             spec.Env,
+				Cwd:             cwd,
+				ResumeSessionID: meta.ExecutorSessionID,
+				Model:           model,
+				ReadRoots:       []string{rootDir, sessionDir},
+				WriteRoots:      []string{cwd},
+			})
+		}
+		return nil, fmt.Errorf("executor %q: unsupported driver %q", meta.Executor, spec.Driver)
+	})
+	if err != nil {
+		return "", provider.Usage{}, fmt.Errorf("start executor %q: %w", meta.Executor, err)
+	}
+	conn := lease.Conn
+
+	// A new agent-side session knows nothing of the person or of earlier
+	// turns, so its first prompt carries the reading list. A resumed one
+	// already has it.
+	newAgentSession := conn.SessionID() != meta.ExecutorSessionID
+	if newAgentSession {
+		if meta.ExecutorSessionID != "" {
+			logger.Warn("external agent session could not be resumed; starting fresh", "key", t.sessionKey, "executor", meta.Executor, "old", meta.ExecutorSessionID, "new", conn.SessionID())
+		}
+		session.UpdateMeta(sessionDir, func(m *session.Meta) { m.ExecutorSessionID = conn.SessionID() })
+	}
+
+	task := userMessage
+	if _, body, ok := SplitFrontmatter(userMessage); ok {
+		task = strings.TrimSpace(body)
+	}
+	prompt := task
+	if newAgentSession {
+		prompt = promptExternalPreamble.Render(prompts.Vars{
+			"READ_FIRST": t.externalReadingList(root, rootDir),
+			"TASK":       task,
+		})
+	}
+
+	turnCtx, cancel := context.WithTimeout(ctx, ecfg.TurnTimeoutOrDefault())
+	defer cancel()
+
+	richStream := sink.HasStream() && !t.IsHeartbeatWake()
+	msgID := session.NewMessageID(t.sessionKey)
+	obs := newExternalObserver(t, metrics, sink, richStream, msgID)
+	metrics.StartIteration()
+	metrics.BeginLLMCall(time.Now())
+	res, perr := conn.Prompt(turnCtx, prompt, obs.handle)
+	metrics.EndLLMCall()
+	if richStream {
+		defer sink.Stream(StreamEvent{Type: sysmsg.StreamTurnEnd})
+	}
+
+	if perr != nil {
+		lease.Discard()
+	} else {
+		lease.Release(ecfg.IdleTimeoutOrDefault())
+	}
+
+	usage := provider.Usage{
+		PromptTokens:     res.Usage.InputTokens + res.Usage.CachedReadTokens,
+		CompletionTokens: res.Usage.OutputTokens,
+		CachedTokens:     res.Usage.CachedReadTokens,
+		ReasoningTokens:  res.Usage.ThoughtTokens,
+		TotalTokens:      res.Usage.TotalTokens,
+	}
+	reply := strings.TrimSpace(res.Text)
+
+	switch {
+	case perr != nil:
+		t.persistExternalPartial(reply, msgID, sink, persistMsg)
+		return "", usage, fmt.Errorf("executor %q: %w", meta.Executor, perr)
+	case errors.Is(turnCtx.Err(), context.DeadlineExceeded):
+		t.persistExternalPartial(reply, msgID, sink, persistMsg)
+		return "", usage, fmt.Errorf("executor %q: turn exceeded %s and was cancelled", meta.Executor, ecfg.TurnTimeoutOrDefault())
+	case res.StopReason == "cancelled":
+		t.persistExternalPartial(reply, msgID, sink, persistMsg)
+		return "", usage, fmt.Errorf("executor %q: turn was cancelled", meta.Executor)
+	}
+	if reply == "" {
+		reply = fmt.Sprintf("(%s finished with stop reason %q and no reply text)", meta.Executor, res.StopReason)
+	} else if res.StopReason != "" && res.StopReason != "end_turn" {
+		reply += fmt.Sprintf("\n\n(%s stopped early: %s)", meta.Executor, res.StopReason)
+	}
+
+	m := provider.AssistantMessage(reply)
+	m.ID = msgID
+	if persistMsg != nil {
+		persistMsg(m)
+	}
+	t.emitStreamMessage(sink, m)
+	t.deliverExternalReply(ctx, sink, reply)
+	return reply, usage, nil
+}
+
+// persistExternalPartial keeps whatever the agent said before a failed or
+// cancelled turn, marked as partial, so the parent reading the child's
+// session sees how far it got.
+func (t *Thread) persistExternalPartial(text, msgID string, sink SinkSet, persistMsg func(provider.Message)) {
+	if text == "" || persistMsg == nil {
+		return
+	}
+	m := provider.AssistantMessage(text + "\n\n(partial: the turn did not finish)")
+	m.ID = msgID
+	persistMsg(m)
+	t.emitStreamMessage(sink, m)
+}
+
+// deliverExternalReply mirrors the native final-delivery path. A dispatched
+// child's own sink set does not reach a human, so in practice this is a
+// no-op; it exists so routing stays decided in one place (contentSink).
+func (t *Thread) deliverExternalReply(ctx context.Context, sink SinkSet, reply string) {
+	out, proactive := t.contentSink(sink)
+	if out.IsZero() || t.isSinkSuppressed() || !isUserFacingContent(reply) {
+		return
+	}
+	if err := out.WithRetry(3).Send(ctx, reply); err != nil {
+		logger.Warn("external final delivery failed", "key", t.sessionKey, "sink", out.Label(), "err", err)
+	} else if proactive {
+		t.recordProactiveChat(reply)
+	}
+}
+
+// externalReadingList lists the root session's memory files that exist, one
+// per line, plus how to read the parent conversation for a fork.
+func (t *Thread) externalReadingList(rootKey, rootDir string) string {
+	var lines []string
+	for _, name := range []string{"USER.md", "file-track.md"} {
+		p := filepath.Join(rootDir, name)
+		if _, err := os.Stat(p); err == nil {
+			lines = append(lines, "- "+p)
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(rootDir, "memory")); err == nil && fi.IsDir() {
+		lines = append(lines, "- "+filepath.Join(rootDir, "memory")+"/ (dated summaries of past conversations; grep it when the task touches the past)")
+	}
+	if strings.Contains(t.sessionKey, session.ForkSessionInfix) {
+		if parent, ok := session.ImmediateParentKey(t.sessionKey); ok {
+			bin := filepath.Join(t.cfg().Workspace, "bin", "nagobot")
+			lines = append(lines, fmt.Sprintf("- the conversation you were forked from: run `%s read-session %s --tail 20`", bin, parent))
+		}
+	}
+	if len(lines) == 0 {
+		return "- (nothing on file yet for " + rootKey + ")"
+	}
+	return strings.Join(lines, "\n")
+}
+
+// externalObserver maps agent events onto the turn's ExecMetrics (what the
+// progress scanner reads) and, when someone is watching, onto the same
+// stream frames a native turn produces.
+type externalObserver struct {
+	t       *Thread
+	metrics *ExecMetrics
+	sink    SinkSet
+	rich    bool
+	msgID   string
+
+	mu       sync.Mutex
+	started  bool
+	think    strings.Builder
+	text     strings.Builder
+	toolSeen map[string]*externalTool
+}
+
+type externalTool struct {
+	name  string
+	args  string
+	start time.Time
+	done  bool
+}
+
+func newExternalObserver(t *Thread, metrics *ExecMetrics, sink SinkSet, rich bool, msgID string) *externalObserver {
+	return &externalObserver{t: t, metrics: metrics, sink: sink, rich: rich, msgID: msgID, toolSeen: map[string]*externalTool{}}
+}
+
+func (o *externalObserver) stream(ev StreamEvent) {
+	if !o.rich || o.t.isSinkSuppressed() {
+		return
+	}
+	if !o.started {
+		o.started = true
+		o.sink.Stream(StreamEvent{Type: sysmsg.StreamMessageStart, MessageID: o.msgID})
+	}
+	ev.MessageID = o.msgID
+	o.sink.Stream(ev)
+}
+
+func (o *externalObserver) handle(e extagent.Event) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	now := time.Now()
+	switch e.Kind {
+	case extagent.EventThought:
+		o.metrics.NoteReasoningDelta(now)
+		o.think.WriteString(e.Text)
+		o.stream(StreamEvent{Type: sysmsg.StreamThinking, Delta: e.Text, Snapshot: o.think.String()})
+	case extagent.EventText:
+		o.metrics.NoteTextDelta(now, utf8.RuneCountInString(e.Text))
+		o.text.WriteString(e.Text)
+		o.stream(StreamEvent{Type: sysmsg.StreamText, Delta: e.Text, Snapshot: o.text.String()})
+	case extagent.EventToolCall, extagent.EventToolUpdate:
+		tool := o.toolSeen[e.ToolCallID]
+		if tool == nil {
+			tool = &externalTool{start: now}
+			o.toolSeen[e.ToolCallID] = tool
+			o.metrics.EndLLMCall()
+		}
+		if name := externalToolName(e); name != "" {
+			tool.name = name
+		}
+		if e.Input != "" {
+			tool.args = e.Input
+		}
+		switch e.Status {
+		case "completed", "failed":
+			if tool.done {
+				return
+			}
+			tool.done = true
+			o.metrics.RecordToolCall(ToolCallRecord{
+				Name:          tool.name,
+				ArgsSummary:   truncateStr(tool.args, toolTraceFieldRunes),
+				ResultPreview: truncateStr(e.Output, toolTraceFieldRunes),
+				DurationMs:    now.Sub(tool.start).Milliseconds(),
+				Error:         e.Status == "failed",
+			})
+			// The agent is back to thinking until its next tool or its reply.
+			o.metrics.StartIteration()
+			o.metrics.BeginLLMCall(now)
+		default:
+			o.metrics.SetCurrentTool(tool.name)
+		}
+	case extagent.EventPlan:
+		// Plans are visible through the progress tool trace as a pseudo-tool,
+		// so the summarizer can say where in its plan the agent is.
+		var b strings.Builder
+		for _, p := range e.Plan {
+			fmt.Fprintf(&b, "[%s] %s\n", p.Status, p.Content)
+		}
+		o.metrics.RecordToolCall(ToolCallRecord{Name: "plan", ResultPreview: truncateStr(b.String(), toolTraceFieldRunes)})
+	}
+}
+
+// externalToolName renders an agent tool call for the progress trace, e.g.
+// "read: File hello.txt".
+func externalToolName(e extagent.Event) string {
+	switch {
+	case e.ToolKind != "" && e.Title != "":
+		return e.ToolKind + ": " + e.Title
+	case e.Title != "":
+		return e.Title
+	default:
+		return e.ToolKind
+	}
+}
+
+// childExecutor is the executor a dispatched child runs under.
+type childExecutor struct {
+	name  string // "" or config.ExecutorNative for native
+	cwd   string
+	model string
+	bind  bool // a new binding to write into the child's meta.json
+}
+
+func (c childExecutor) external() bool {
+	return c.name != "" && c.name != config.ExecutorNative
+}
+
+// resolveChildExecutor decides which executor the child at key runs under,
+// enforcing that a binding, once made, never changes.
+func (t *Thread) resolveChildExecutor(key, executor, cwd, providerName, model string) (childExecutor, error) {
+	if t.mgr == nil {
+		return childExecutor{}, nil
+	}
+	ecfg := t.executorsConfig()
+	dir := t.mgr.SessionDir(key)
+	meta := session.ReadMeta(dir)
+	exists := meta.Executor != ""
+	if !exists {
+		if p, ok := t.sessionFilePathFor(key); ok {
+			if _, err := os.Stat(p); err == nil {
+				exists = true
+			}
+		}
+	}
+
+	if exists {
+		bound := meta.Executor
+		if bound == "" {
+			bound = config.ExecutorNative
+		}
+		if executor != "" && executor != bound {
+			return childExecutor{}, fmt.Errorf("this task_id already runs on executor %q and cannot switch to %q; use a new task_id for a different executor", bound, executor)
+		}
+		if bound == config.ExecutorNative {
+			if cwd != "" {
+				return childExecutor{}, fmt.Errorf("params.cwd applies only to external executors; this task_id runs native")
+			}
+			return childExecutor{name: bound}, nil
+		}
+		if providerName != "" {
+			return childExecutor{}, fmt.Errorf("params.provider does not apply: this task_id runs on executor %q", bound)
+		}
+		if cwd != "" && filepath.Clean(cwd) != filepath.Clean(meta.ExecutorCwd) {
+			return childExecutor{}, fmt.Errorf("params.cwd cannot change for an existing task_id (it runs in %q); use a new task_id", meta.ExecutorCwd)
+		}
+		if model != "" && model != meta.ExecutorModel {
+			return childExecutor{}, fmt.Errorf("params.model cannot change for an existing task_id on executor %q; use a new task_id", bound)
+		}
+		return childExecutor{name: bound, cwd: meta.ExecutorCwd, model: meta.ExecutorModel}, nil
+	}
+
+	root, _ := userFacingAncestor(key)
+	name := executor
+	if name == "" && providerName == "" && ecfg != nil && ecfg.Default != "" && ecfg.RootAllowed(root) {
+		name = ecfg.Default
+	}
+	if name == "" || name == config.ExecutorNative {
+		if cwd != "" {
+			return childExecutor{}, fmt.Errorf("params.cwd applies only to external executors; name one with params.executor")
+		}
+		return childExecutor{name: config.ExecutorNative, bind: executor != ""}, nil
+	}
+	if _, ok := ecfg.Spec(name); !ok {
+		names := append([]string{config.ExecutorNative}, ecfg.Names()...)
+		return childExecutor{}, fmt.Errorf("executor %q is not configured (available: %s)", name, strings.Join(names, ", "))
+	}
+	if !ecfg.RootAllowed(root) {
+		return childExecutor{}, fmt.Errorf("external executors are not enabled for this conversation (%s); use executor native or leave it out", root)
+	}
+	if providerName != "" {
+		return childExecutor{}, fmt.Errorf("params.provider applies only to the native executor; for %q set params.model to the agent's own model id, or leave it out", name)
+	}
+	if cwd != "" {
+		if !filepath.IsAbs(cwd) {
+			return childExecutor{}, fmt.Errorf("params.cwd must be an absolute path")
+		}
+		if !ecfg.DirAllowed(cwd) {
+			return childExecutor{}, fmt.Errorf("params.cwd %q is outside executors.allowedDirs", cwd)
+		}
+		if fi, err := os.Stat(cwd); err != nil || !fi.IsDir() {
+			return childExecutor{}, fmt.Errorf("params.cwd %q is not an existing directory", cwd)
+		}
+	}
+	return childExecutor{name: name, cwd: cwd, model: model, bind: true}, nil
+}
+
+// ValidateChildExecutor implements tools.DispatchHost: it reports whether the
+// child named by (fork, taskID) would run on an external executor, or why the
+// requested executor parameters are refused.
+func (t *Thread) ValidateChildExecutor(fork bool, taskID, executor, cwd, providerName, model string) (bool, error) {
+	ce, err := t.resolveChildExecutor(t.childKey(fork, taskID), executor, cwd, providerName, model)
+	if err != nil {
+		return false, err
+	}
+	return ce.external(), nil
+}
+
+func (t *Thread) childKey(fork bool, taskID string) string {
+	parent := t.sessionKey
+	if parent == "" {
+		parent = "cli"
+	}
+	if fork {
+		return parent + session.ForkSessionInfix + strings.TrimSpace(taskID)
+	}
+	return parent + session.ThreadsSessionInfix + strings.TrimSpace(taskID)
+}
+
+func (t *Thread) sessionFilePathFor(key string) (string, bool) {
+	cfg := t.cfg()
+	if cfg.Sessions == nil || key == "" {
+		return "", false
+	}
+	return cfg.Sessions.PathForKey(key), true
+}
+
+// AvailableExecutors implements tools.DispatchHost.
+func (t *Thread) AvailableExecutors() ([]string, string) {
+	ecfg := t.executorsConfig()
+	root, _ := userFacingAncestor(t.sessionKey)
+	if ecfg == nil || !ecfg.RootAllowed(root) {
+		return nil, ""
+	}
+	return ecfg.Names(), ecfg.Default
+}
+
+// runExternalTurn is run() for a session bound to an external executor. It
+// keeps the parts of a native turn that other components rely on (the
+// write-ahead of the user message, ExecMetrics for the progress scanner, the
+// current-sink bookkeeping, the turn record) and hands the rest to the agent.
+func (t *Thread) runExternalTurn(ctx context.Context, meta session.Meta, userMessage, userMessageID string, sink SinkSet, callerSink SessionSink, callerKey, wakeSource string) (string, error) {
+	cfg := t.cfg()
+
+	var persistMsg func(m provider.Message)
+	if cfg.Sessions != nil {
+		persistMsg = func(m provider.Message) {
+			if wakeSource != "" {
+				m.Source = wakeSource
+			}
+			if err := cfg.Sessions.Append(t.sessionKey, m); err != nil {
+				logger.Warn("external turn save failed", "key", t.sessionKey, "err", err)
+			}
+		}
+		um := provider.UserMessage(userMessage)
+		um.ID = userMessageID
+		withID := []provider.Message{um}
+		session.EnsureMessageIDs(t.sessionKey, withID)
+		persistMsg(withID[0])
+		t.emitStreamMessage(sink, withID[0])
+	}
+
+	originBody := userMessage
+	if _, body, ok := SplitFrontmatter(userMessage); ok {
+		originBody = strings.TrimSpace(body)
+	}
+	metrics := &ExecMetrics{TurnStart: time.Now(), OriginRequest: truncateStr(originBody, progressOriginCap)}
+	t.mu.Lock()
+	t.execMetrics = metrics
+	t.currentSink = sink
+	t.currentCallerSink = callerSink
+	t.currentCallerKey = callerKey
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		t.execMetrics = nil
+		t.lastTurnMetrics = metrics
+		t.currentSink = SinkSet{}
+		t.currentCallerSink = SessionSink{}
+		t.currentCallerKey = ""
+		t.mu.Unlock()
+	}()
+	t.resetHaltLoop()
+
+	response, usage, err := t.runExternal(ctx, meta, userMessage, metrics, sink, wakeSource, persistMsg)
+
+	agentName := ""
+	t.mu.Lock()
+	if t.Agent != nil {
+		agentName = t.Agent.Name
+	}
+	t.mu.Unlock()
+	model := meta.ExecutorModel
+	if model == "" {
+		model = "default"
+	}
+	t.recordTurn(metrics, "executor:"+meta.Executor, model, agentName, wakeSource, usage, err != nil)
+	if err != nil {
+		return "", err
+	}
+	return response, nil
+}
+
+// isExternalSession reports whether sessionKey is bound to an external
+// executor.
+func (m *Manager) isExternalSession(sessionKey string) bool {
+	meta := session.ReadMeta(m.SessionDir(sessionKey))
+	return meta.Executor != "" && meta.Executor != config.ExecutorNative
+}

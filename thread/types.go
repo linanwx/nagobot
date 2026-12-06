@@ -131,6 +131,7 @@ type ThreadConfig struct {
 	SessionTimezoneFor    func(sessionKey string) string          // Session key → IANA timezone
 	MetricsStore          *monitor.Store                          // Turn metrics storage (optional)
 	Sections              *agent.SectionRegistry                  // Shared section registry for prompt assembly
+	ExecutorsFn           func() *config.ExecutorsConfig          // Hot-reload: external agent executors; nil or returning nil means none
 }
 
 // Thread is a single execution unit with an agent, wake queue, and optional session.
