@@ -35,6 +35,10 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 		return t.runExternalTurn(ctx, meta, userMessage, userMessageID, sink, callerSink, callerKey, wakeSource, injectFn)
 	}
 
+	if err := t.executorRuleConflict(); err != nil {
+		return "", err
+	}
+
 	cfg := t.cfg()
 	systemPrompt := t.buildSystemPrompt()
 	systemPromptTokens := EstimateMessageTokens(provider.SystemMessage(systemPrompt))
@@ -876,8 +880,6 @@ func ApplyCompressedMessage(m provider.Message) provider.Message {
 // Returns nil when no rule matches (caller falls back to the default model).
 // Uses ModelsFn for hot-reload if available, falling back to the startup snapshot.
 func (t *Thread) resolvedModelConfig() *config.ModelConfig {
-	cfg := t.cfg()
-
 	// 0. Per-wake model override (dispatch subagent/fork). Highest precedence —
 	// a deliberate, scoped pin for this wake only (validated at dispatch time
 	// against provider key + whitelist). Bypasses all normal session/agent/
@@ -885,7 +887,27 @@ func (t *Thread) resolvedModelConfig() *config.ModelConfig {
 	if p, m := strings.TrimSpace(t.modelOverrideProvider), strings.TrimSpace(t.modelOverrideModel); p != "" && m != "" {
 		return &config.ModelConfig{Provider: p, ModelType: m}
 	}
+	r := t.matchedModelRule()
+	if r == nil || r.Executor != "" {
+		// An executor rule has no native model; run() refuses the turn
+		// (executorRuleConflict) before anything is sent.
+		return nil
+	}
+	return &config.ModelConfig{Provider: r.Provider, ModelType: r.ModelType}
+}
 
+// matchedModelRule walks thread.models in precedence order and returns the
+// first rule that matches this turn, native or executor, or nil for the
+// default model:
+//  1. session rule (exact session key)
+//  2. source specialty (agent frontmatter source_specialty for this wake source)
+//  3. agent rule
+//  4. the agent's specialties, left to right
+//
+// Every step cascades past entries with no rule. An executor rule is a match
+// like any other: it stops the walk, it is never skipped.
+func (t *Thread) matchedModelRule() *config.ModelRule {
+	cfg := t.cfg()
 	rules := cfg.Models
 	if cfg.ModelsFn != nil {
 		rules = cfg.ModelsFn()
@@ -893,14 +915,11 @@ func (t *Thread) resolvedModelConfig() *config.ModelConfig {
 	if len(rules) == 0 {
 		return nil
 	}
-
-	// 1. session: pinned by exact session key (highest priority).
 	if key := strings.TrimSpace(t.sessionKey); key != "" {
 		if r := config.FindModelRule(rules, config.ModelRuleSession, key); r != nil {
-			return &config.ModelConfig{Provider: r.Provider, ModelType: r.ModelType}
+			return r
 		}
 	}
-
 	if t.Agent == nil || cfg.Agents == nil {
 		return nil
 	}
@@ -908,38 +927,51 @@ func (t *Thread) resolvedModelConfig() *config.ModelConfig {
 	if def == nil {
 		return nil
 	}
-
-	// 2. source specialty: if this turn's wake source has a specialty list
-	// declared in the agent frontmatter (source_specialty), try those
-	// left-to-right before the agent rule. Cascades: a declared-but-unconfigured
-	// specialty simply falls through to the next step.
 	if src := string(t.lastWakeSource); src != "" && len(def.SourceSpecialties) > 0 {
 		for _, sp := range def.SourceSpecialties[src] {
 			if sp == "" {
 				continue
 			}
 			if r := config.FindModelRule(rules, config.ModelRuleSpecialty, sp); r != nil {
-				return &config.ModelConfig{Provider: r.Provider, ModelType: r.ModelType}
+				return r
 			}
 		}
 	}
-
-	// 3. agent: pinned by agent name.
 	if r := config.FindModelRule(rules, config.ModelRuleAgent, def.Name); r != nil {
-		return &config.ModelConfig{Provider: r.Provider, ModelType: r.ModelType}
+		return r
 	}
-
-	// 4. specialty: agent's specialties left-to-right, first match wins.
 	for _, sp := range def.Specialties {
 		if sp == "" {
 			continue
 		}
 		if r := config.FindModelRule(rules, config.ModelRuleSpecialty, sp); r != nil {
-			return &config.ModelConfig{Provider: r.Provider, ModelType: r.ModelType}
+			return r
 		}
 	}
-
 	return nil
+}
+
+// executorRuleConflict refuses a native turn whose agent thread.models routes
+// to an external executor. Only a dispatched subagent/fork is bound to an
+// executor; a main session (or any session that runs natively) cannot be,
+// because nagobot does not control an external agent's prompt, tools,
+// delivery or compaction. There is deliberately no fallback to the next rule.
+func (t *Thread) executorRuleConflict() error {
+	if p, m := strings.TrimSpace(t.modelOverrideProvider), strings.TrimSpace(t.modelOverrideModel); p != "" && m != "" {
+		return nil
+	}
+	r := t.matchedModelRule()
+	if r == nil || r.Executor == "" {
+		return nil
+	}
+	agentName := ""
+	if t.Agent != nil {
+		agentName = t.Agent.Name
+	}
+	return fmt.Errorf("agent %q is routed to external executor %q by thread.models rule %s:%s, but session %s runs natively. "+
+		"External executors only run dispatched subagents: nagobot cannot control an external agent's prompt, tools, delivery or compaction, so a main session cannot use one. "+
+		"Dispatch this agent as a subagent, give this session another agent, or change the rule to a provider",
+		agentName, r.Executor, r.Type, r.Name, t.sessionKey)
 }
 
 func noProviderMessage() string {

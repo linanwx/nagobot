@@ -65,7 +65,8 @@ func (mgr *Manager) previewConfigured(spec previewSpec) bool {
 	if cfg.ModelsFn != nil {
 		rules = cfg.ModelsFn()
 	}
-	return config.FindModelRule(rules, config.ModelRuleSpecialty, spec.specialty) != nil
+	r := config.FindModelRule(rules, config.ModelRuleSpecialty, spec.specialty)
+	return r != nil && r.Executor == ""
 }
 
 // mediaPreview generates an upfront text preview of a media file by waking the

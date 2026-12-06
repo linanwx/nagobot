@@ -168,18 +168,18 @@ func runSetAgent(_ *cobra.Command, _ []string) error {
 func printAgentModelRouting(cfg *config.Config, agentName string) {
 	// Agent rule wins; otherwise show the agent's first specialty rule (or default).
 	if r := config.FindModelRule(cfg.Thread.Models, config.ModelRuleAgent, agentName); r != nil {
-		fmt.Printf("Agent rule: %s -> %s / %s\n", agentName, r.Provider, r.ModelType)
+		fmt.Printf("Agent rule: %s -> %s\n", agentName, r.Label())
 		return
 	}
 	for _, slot := range scanAgentModelSlots() {
 		if !strings.EqualFold(slot.AgentName, agentName) || slot.ModelType == "" {
 			continue
 		}
-		prov, model := cfg.GetProvider(), cfg.GetModelType()
+		label := cfg.GetProvider() + " / " + cfg.GetModelType()
 		if r := config.FindModelRule(cfg.Thread.Models, config.ModelRuleSpecialty, slot.ModelType); r != nil {
-			prov, model = r.Provider, r.ModelType
+			label = r.Label()
 		}
-		fmt.Printf("Specialty: %s -> %s / %s\n", slot.ModelType, prov, model)
+		fmt.Printf("Specialty: %s -> %s\n", slot.ModelType, label)
 		return
 	}
 }

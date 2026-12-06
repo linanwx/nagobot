@@ -164,9 +164,23 @@ type ModelConfig struct {
 	// Executor, instead of Provider, routes a dispatched subagent/fork of the
 	// matching agent or specialty to an external executor (executors.executors
 	// key); ModelType is then the agent's own model id (optional). Only agent
-	// and specialty rules may carry it. Native model resolution ignores such a
-	// rule, so the same agent run as a main session keeps cascading.
+	// and specialty rules may carry it. It is not skipped by native
+	// resolution: a session that would run the agent natively (a main
+	// session) fails its turn instead of falling back to another rule.
 	Executor string `json:"executor,omitempty" yaml:"executor,omitempty"`
+}
+
+// Label renders the rule's target for listings: "provider / model", or
+// "executor:<name> / model" for an executor rule.
+func (r ModelRule) Label() string {
+	if r.Executor != "" {
+		m := r.ModelType
+		if m == "" {
+			m = "(agent default)"
+		}
+		return "executor:" + r.Executor + " / " + m
+	}
+	return r.Provider + " / " + r.ModelType
 }
 
 // ModelRule is one entry in the typed model-routing list. Type selects how Name

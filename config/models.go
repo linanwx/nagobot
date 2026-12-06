@@ -2,23 +2,13 @@ package config
 
 import "fmt"
 
-// FindModelRule returns the first native rule matching (typ, name), or nil.
-// Executor rules are skipped: to native model resolution they do not exist,
-// so the cascade continues past them.
+// FindModelRule returns the first rule matching (typ, name), or nil. It may
+// be an executor rule (Executor set, Provider empty); callers that resolve a
+// native model must treat that as an error, never skip it, so there is one
+// precedence order for both kinds and no hidden fallback.
 // Linear scan is intentional: the rule list is small and a single resolution
 // does at most a few lookups, so an index would be premature.
 func FindModelRule(rules []ModelRule, typ, name string) *ModelRule {
-	for i := range rules {
-		if rules[i].Type == typ && rules[i].Name == name && rules[i].Executor == "" {
-			return &rules[i]
-		}
-	}
-	return nil
-}
-
-// FindRoutingRule returns the first rule matching (typ, name), native or
-// executor, or nil. Used where both kinds compete in one precedence order.
-func FindRoutingRule(rules []ModelRule, typ, name string) *ModelRule {
 	for i := range rules {
 		if rules[i].Type == typ && rules[i].Name == name {
 			return &rules[i]
