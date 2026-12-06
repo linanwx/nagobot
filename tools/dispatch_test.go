@@ -87,7 +87,7 @@ func (m *mockDispatchHost) ValidateModelOverride(provider, model string) error {
 	}
 	return fmt.Errorf("model override: %s/%s not available", provider, model)
 }
-func (m *mockDispatchHost) ValidateChildExecutor(_ bool, _, executor, _, _, _ string) (bool, error) {
+func (m *mockDispatchHost) ValidateChildExecutor(_ bool, _, _, executor, _, _, _ string) (bool, error) {
 	if m.externalExecutors[executor] {
 		return true, nil
 	}

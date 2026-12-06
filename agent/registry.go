@@ -15,19 +15,20 @@ import (
 
 // AgentDef represents an agent template file under workspace/agents.
 type AgentDef struct {
-	Name             string   // Callable name used by dispatch(to=subagent|fork).agent
-	Description      string   // Short description shown in system prompt context
-	Specialties      []string // Agent specialty tags declared in frontmatter (e.g. ["chat"], ["cron","toolcall"]); model resolution tries them left-to-right
+	Name        string   // Callable name used by dispatch(to=subagent|fork).agent
+	Description string   // Short description shown in system prompt context
+	Specialties []string // Agent specialty tags declared in frontmatter (e.g. ["chat"], ["cron","toolcall"]); model resolution tries them left-to-right
 	// SourceSpecialties maps a wake source (e.g. "heartbeat") to specialty tags;
 	// when the turn's wake source matches, these are tried before the agent rule
 	// and the basic Specialties. nil when none declared.
 	SourceSpecialties map[string][]string
 	Provider          string // Provider name declared in frontmatter (optional, used for model-pinned agents)
-	Path             string   // Full path to the template file
-	ContextWindowCap int      // Parsed token cap; 0 = no cap
-	TierLossyMode    string   // "slide_window" | "stateless" | "" (disabled)
-	TierLossyKeep    int      // slide_window: last N turns to retain (ignored for stateless)
-	DisableTools     bool     // when true, the agent runs with no tools
+	Path              string // Full path to the template file
+	ContextWindowCap  int    // Parsed token cap; 0 = no cap
+	TierLossyMode     string // "slide_window" | "stateless" | "" (disabled)
+	TierLossyKeep     int    // slide_window: last N turns to retain (ignored for stateless)
+	DisableTools      bool   // when true, the agent runs with no tools
+	ExternalBrief     string // frontmatter external_brief: guidance for an external executor
 }
 
 const agentsBuiltinDir = "agents-builtin"
@@ -185,6 +186,7 @@ func loadAgentsFromDir(dir string, dest map[string]*AgentDef) {
 			TierLossyMode:     tierLossyMode,
 			TierLossyKeep:     tierLossyKeep,
 			DisableTools:      meta.DisableTools,
+			ExternalBrief:     strings.TrimSpace(meta.ExternalBrief),
 		}
 	}
 }

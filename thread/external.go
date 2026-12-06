@@ -162,6 +162,7 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	if newAgentSession {
 		prompt = promptExternalPreamble.Render(prompts.Vars{
 			"READ_FIRST": t.externalReadingList(root, rootDir),
+			"BRIEF":      t.externalBrief(meta.Agent),
 			"TASK":       task,
 		})
 	}
@@ -483,7 +484,7 @@ func (c childExecutor) external() bool {
 
 // resolveChildExecutor decides which executor the child at key runs under,
 // enforcing that a binding, once made, never changes.
-func (t *Thread) resolveChildExecutor(key, executor, cwd, providerName, model string) (childExecutor, error) {
+func (t *Thread) resolveChildExecutor(key, agentName, executor, cwd, providerName, model string) (childExecutor, error) {
 	if t.mgr == nil {
 		return childExecutor{}, nil
 	}
@@ -527,8 +528,15 @@ func (t *Thread) resolveChildExecutor(key, executor, cwd, providerName, model st
 
 	root, _ := userFacingAncestor(key)
 	name := executor
-	if name == "" && providerName == "" && ecfg != nil && ecfg.Default != "" && ecfg.RootAllowed(root) {
-		name = ecfg.Default
+	if name == "" && providerName == "" {
+		if routed, routedModel, ok := t.routedExecutor(agentName, root, ecfg); ok {
+			name = routed
+			if name != config.ExecutorNative && model == "" {
+				model = routedModel
+			}
+		} else if ecfg != nil && ecfg.Default != "" && ecfg.RootAllowed(root) {
+			name = ecfg.Default
+		}
 	}
 	if name == "" || name == config.ExecutorNative {
 		if cwd != "" {
@@ -563,8 +571,8 @@ func (t *Thread) resolveChildExecutor(key, executor, cwd, providerName, model st
 // ValidateChildExecutor implements tools.DispatchHost: it reports whether the
 // child named by (fork, taskID) would run on an external executor, or why the
 // requested executor parameters are refused.
-func (t *Thread) ValidateChildExecutor(fork bool, taskID, executor, cwd, providerName, model string) (bool, error) {
-	ce, err := t.resolveChildExecutor(t.childKey(fork, taskID), executor, cwd, providerName, model)
+func (t *Thread) ValidateChildExecutor(fork bool, taskID, agentName, executor, cwd, providerName, model string) (bool, error) {
+	ce, err := t.resolveChildExecutor(t.childKey(fork, taskID), agentName, executor, cwd, providerName, model)
 	if err != nil {
 		return false, err
 	}
@@ -705,4 +713,64 @@ func (t *Thread) runExternalTurn(ctx context.Context, meta session.Meta, userMes
 func (m *Manager) isExternalSession(sessionKey string) bool {
 	meta := session.ReadMeta(m.SessionDir(sessionKey))
 	return meta.Executor != "" && meta.Executor != config.ExecutorNative
+}
+
+// routedExecutor applies thread.models to a new child of agentName: the agent
+// rule, then the agent's specialties left to right, native and executor rules
+// competing in that one order. The first rule that can route decides; an
+// executor rule whose executor is unusable here (not configured, or this
+// conversation not in allowedRoots) is treated as absent and the cascade goes
+// on. ok is false when no rule matched, so the caller falls back to
+// executors.default. Only an explicitly named agent is routed.
+func (t *Thread) routedExecutor(agentName, root string, ecfg *config.ExecutorsConfig) (name, model string, ok bool) {
+	cfg := t.cfg()
+	if agentName == "" || cfg.Agents == nil {
+		return "", "", false
+	}
+	def := cfg.Agents.Def(agentName)
+	if def == nil {
+		return "", "", false
+	}
+	rules := cfg.Models
+	if cfg.ModelsFn != nil {
+		rules = cfg.ModelsFn()
+	}
+	try := func(r *config.ModelRule) (string, string, bool) {
+		if r == nil {
+			return "", "", false
+		}
+		if r.Executor == "" {
+			return config.ExecutorNative, "", true
+		}
+		if _, exists := ecfg.Spec(r.Executor); !exists || !ecfg.RootAllowed(root) {
+			return "", "", false
+		}
+		return r.Executor, r.ModelType, true
+	}
+	if n, m, hit := try(config.FindRoutingRule(rules, config.ModelRuleAgent, def.Name)); hit {
+		return n, m, true
+	}
+	for _, sp := range def.Specialties {
+		if sp == "" {
+			continue
+		}
+		if n, m, hit := try(config.FindRoutingRule(rules, config.ModelRuleSpecialty, sp)); hit {
+			return n, m, true
+		}
+	}
+	return "", "", false
+}
+
+// externalBrief renders the routed agent's external_brief for the preamble,
+// or "" when it has none.
+func (t *Thread) externalBrief(agentName string) string {
+	cfg := t.cfg()
+	if agentName == "" || cfg.Agents == nil {
+		return ""
+	}
+	def := cfg.Agents.Def(agentName)
+	if def == nil || def.ExternalBrief == "" {
+		return ""
+	}
+	return "\n" + def.ExternalBrief + "\n"
 }

@@ -272,7 +272,7 @@ type DispatchHost interface {
 	// Codex) and refuses executor parameters that cannot apply: an unknown
 	// executor, a conversation not allowed to use one, a cwd outside the
 	// allowed directories, or any change to an existing child's binding.
-	ValidateChildExecutor(fork bool, taskID, executor, cwd, provider, model string) (external bool, err error)
+	ValidateChildExecutor(fork bool, taskID, agent, executor, cwd, provider, model string) (external bool, err error)
 	// AvailableExecutors lists the external executors this session's children
 	// may use, sorted, and the one a new child gets when none is named ("" or
 	// "native" for native). Empty when external executors are not enabled here.
@@ -533,7 +533,7 @@ func (t *DispatchTool) validateOne(send DispatchSend, currentSession string) str
 		if agent := send.Params["agent"]; agent != "" && !t.host.AgentExists(agent) {
 			return fmt.Sprintf("agent %q not found — leave params.agent out to use the session default", agent)
 		}
-		external, err := t.host.ValidateChildExecutor(send.To == TargetSubagentFork, taskID, send.Params["executor"], send.Params["cwd"], send.Params["provider"], send.Params["model"])
+		external, err := t.host.ValidateChildExecutor(send.To == TargetSubagentFork, taskID, send.Params["agent"], send.Params["executor"], send.Params["cwd"], send.Params["provider"], send.Params["model"])
 		if err != nil {
 			return err.Error()
 		}

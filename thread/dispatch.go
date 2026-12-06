@@ -367,7 +367,7 @@ func (t *Thread) createOrWake(ctx context.Context, key, agentName, body string, 
 	// Resolve the executor before anything is created: a refused binding must
 	// leave no session behind. Dispatch validation ran the same check, so a
 	// failure here means config changed in between.
-	ce, err := t.resolveChildExecutor(key, executor, cwd, overrideProvider, overrideModel)
+	ce, err := t.resolveChildExecutor(key, agentName, executor, cwd, overrideProvider, overrideModel)
 	if err != nil {
 		return "", err
 	}
