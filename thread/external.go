@@ -111,6 +111,17 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 				Model:           model,
 				ReadRoots:       []string{rootDir},
 			})
+		case config.DriverCodexApp:
+			return extagent.DialCodex(dctx, extagent.CodexOptions{
+				Name:            meta.Executor,
+				Command:         spec.Command,
+				Args:            spec.Args,
+				Env:             spec.Env,
+				Cwd:             cwd,
+				ResumeSessionID: meta.ExecutorSessionID,
+				Model:           model,
+				WriteRoots:      []string{cwd},
+			})
 		}
 		return nil, fmt.Errorf("executor %q: unsupported driver %q", meta.Executor, spec.Driver)
 	})

@@ -20,6 +20,9 @@ func TestMain(m *testing.M) {
 		acpfake.ClaudeMain()
 		os.Exit(0)
 	}
+	if os.Getenv(acpfake.CodexEnvVar) != "" {
+		acpfake.CodexMain()
+	}
 	os.Exit(m.Run())
 }
 

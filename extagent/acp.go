@@ -1,18 +1,14 @@
 package extagent
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/linanwx/nagobot/logger"
@@ -51,14 +47,7 @@ type ACPOptions struct {
 // JSON-RPC 2.0 on the agent process's stdin/stdout.
 type ACPConn struct {
 	opts ACPOptions
-	cmd  *exec.Cmd
-
-	writeMu sync.Mutex
-	stdin   io.WriteCloser
-
-	nextID  atomic.Int64
-	pendMu  sync.Mutex
-	pending map[int64]chan rpcResponse
+	peer *rpcPeer
 
 	handlerMu sync.Mutex
 	handler   Handler
@@ -67,36 +56,6 @@ type ACPConn struct {
 	sessionID string
 	resumed   bool
 	loadable  bool
-
-	done    chan struct{} // closed when the reader exits
-	exitErr error
-}
-
-type rpcMessage struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method,omitempty"`
-	Params  json.RawMessage `json:"params,omitempty"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
-}
-
-type rpcError struct {
-	Code    int             `json:"code"`
-	Message string          `json:"message"`
-	Data    json.RawMessage `json:"data,omitempty"`
-}
-
-func (e *rpcError) Error() string {
-	if len(e.Data) > 0 {
-		return fmt.Sprintf("%s (code %d): %s", e.Message, e.Code, truncate(string(e.Data), 300))
-	}
-	return fmt.Sprintf("%s (code %d)", e.Message, e.Code)
-}
-
-type rpcResponse struct {
-	result json.RawMessage
-	err    error
 }
 
 // DialACP starts the agent process, initializes the protocol, and opens (or
@@ -105,36 +64,12 @@ func DialACP(ctx context.Context, opts ACPOptions) (*ACPConn, error) {
 	if !filepath.IsAbs(opts.Cwd) {
 		return nil, fmt.Errorf("acp %s: cwd %q is not absolute", opts.Name, opts.Cwd)
 	}
-	cmd := exec.Command(opts.Command, opts.Args...)
-	cmd.Dir = opts.Cwd
-	cmd.Env = os.Environ()
-	for k, v := range opts.Env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	stdin, err := cmd.StdinPipe()
+	c := &ACPConn{opts: opts}
+	peer, err := startPeer("acp "+opts.Name, opts.Command, opts.Args, opts.Env, opts.Cwd, false, c.handleRequest, c.handleNotification)
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("acp %s: start %s: %w", opts.Name, opts.Command, err)
-	}
-	c := &ACPConn{
-		opts:    opts,
-		cmd:     cmd,
-		stdin:   stdin,
-		pending: map[int64]chan rpcResponse{},
-		done:    make(chan struct{}),
-	}
-	go c.drainStderr(stderr)
-	go c.readLoop(stdout)
+	c.peer = peer
 
 	if err := c.handshake(ctx); err != nil {
 		_ = c.Close()
@@ -150,7 +85,7 @@ func (c *ACPConn) handshake(ctx context.Context) error {
 			LoadSession bool `json:"loadSession"`
 		} `json:"agentCapabilities"`
 	}
-	err := c.call(ctx, "initialize", map[string]any{
+	err := c.peer.call(ctx, "initialize", map[string]any{
 		"protocolVersion": acpProtocolVersion,
 		"clientCapabilities": map[string]any{
 			"fs":       map[string]any{"readTextFile": true, "writeTextFile": true},
@@ -167,7 +102,7 @@ func (c *ACPConn) handshake(ctx context.Context) error {
 		// session/load replays the conversation as session/update
 		// notifications. No handler is installed yet, so the replay is
 		// discarded: the thread already has the history on disk.
-		err := c.call(ctx, "session/load", map[string]any{
+		err := c.peer.call(ctx, "session/load", map[string]any{
 			"sessionId":  id,
 			"cwd":        c.opts.Cwd,
 			"mcpServers": []any{},
@@ -182,7 +117,7 @@ func (c *ACPConn) handshake(ctx context.Context) error {
 		var ns struct {
 			SessionID string `json:"sessionId"`
 		}
-		if err := c.call(ctx, "session/new", map[string]any{
+		if err := c.peer.call(ctx, "session/new", map[string]any{
 			"cwd":        c.opts.Cwd,
 			"mcpServers": []any{},
 		}, &ns); err != nil {
@@ -194,7 +129,7 @@ func (c *ACPConn) handshake(ctx context.Context) error {
 		c.sessionID = ns.SessionID
 	}
 	if m := c.opts.Model; m != "" {
-		if err := c.call(ctx, "session/set_model", map[string]any{"sessionId": c.sessionID, "modelId": m}, nil); err != nil {
+		if err := c.peer.call(ctx, "session/set_model", map[string]any{"sessionId": c.sessionID, "modelId": m}, nil); err != nil {
 			return fmt.Errorf("acp %s: select model %q: %w", c.opts.Name, m, err)
 		}
 	}
@@ -208,14 +143,7 @@ func (c *ACPConn) SessionID() string { return c.sessionID }
 func (c *ACPConn) Resumed() bool { return c.resumed }
 
 // Alive implements Conn.
-func (c *ACPConn) Alive() bool {
-	select {
-	case <-c.done:
-		return false
-	default:
-		return true
-	}
-}
+func (c *ACPConn) Alive() bool { return c.peer.alive() }
 
 // Prompt implements Conn.
 func (c *ACPConn) Prompt(ctx context.Context, text string, h Handler) (Result, error) {
@@ -229,23 +157,23 @@ func (c *ACPConn) Prompt(ctx context.Context, text string, h Handler) (Result, e
 		c.handlerMu.Unlock()
 	}()
 
-	id, ch := c.send("session/prompt", map[string]any{
+	id, ch := c.peer.send("session/prompt", map[string]any{
 		"sessionId": c.sessionID,
 		"prompt":    []any{map[string]any{"type": "text", "text": text}},
 	})
 	var resp rpcResponse
 	select {
 	case resp = <-ch:
-	case <-c.done:
-		return Result{}, c.deadErr()
+	case <-c.peer.done:
+		return Result{}, c.peer.deadErr()
 	case <-ctx.Done():
-		_ = c.notify("session/cancel", map[string]any{"sessionId": c.sessionID})
+		_ = c.peer.notify("session/cancel", map[string]any{"sessionId": c.sessionID})
 		select {
 		case resp = <-ch:
-		case <-c.done:
-			return Result{}, c.deadErr()
+		case <-c.peer.done:
+			return Result{}, c.peer.deadErr()
 		case <-time.After(cancelGrace):
-			c.dropPending(id)
+			c.peer.dropPending(id)
 			_ = c.Close()
 			return Result{StopReason: "cancelled", Text: c.collected()}, fmt.Errorf("acp %s: agent ignored cancel for %s; process killed", c.opts.Name, cancelGrace)
 		}
@@ -269,160 +197,8 @@ func (c *ACPConn) collected() string {
 
 // Close implements Conn.
 func (c *ACPConn) Close() error {
-	_ = c.stdin.Close()
-	if c.cmd.Process != nil {
-		select {
-		case <-c.done:
-		case <-time.After(2 * time.Second):
-			_ = c.cmd.Process.Kill()
-		}
-	}
-	<-c.done
+	c.peer.close()
 	return nil
-}
-
-func (c *ACPConn) deadErr() error {
-	if c.exitErr != nil {
-		return fmt.Errorf("acp %s: agent process exited: %w", c.opts.Name, c.exitErr)
-	}
-	return fmt.Errorf("acp %s: agent process exited", c.opts.Name)
-}
-
-// ---- JSON-RPC plumbing ----
-
-func (c *ACPConn) call(ctx context.Context, method string, params any, out any) error {
-	id, ch := c.send(method, params)
-	select {
-	case resp := <-ch:
-		if resp.err != nil {
-			return resp.err
-		}
-		if out != nil && len(resp.result) > 0 {
-			return json.Unmarshal(resp.result, out)
-		}
-		return nil
-	case <-c.done:
-		return c.deadErr()
-	case <-ctx.Done():
-		c.dropPending(id)
-		return ctx.Err()
-	}
-}
-
-func (c *ACPConn) send(method string, params any) (int64, chan rpcResponse) {
-	id := c.nextID.Add(1)
-	ch := make(chan rpcResponse, 1)
-	c.pendMu.Lock()
-	c.pending[id] = ch
-	c.pendMu.Unlock()
-	raw, _ := json.Marshal(params)
-	if err := c.write(rpcMessage{JSONRPC: "2.0", ID: json.RawMessage(fmt.Sprint(id)), Method: method, Params: raw}); err != nil {
-		c.dropPending(id)
-		ch <- rpcResponse{err: err}
-	}
-	return id, ch
-}
-
-func (c *ACPConn) notify(method string, params any) error {
-	raw, _ := json.Marshal(params)
-	return c.write(rpcMessage{JSONRPC: "2.0", Method: method, Params: raw})
-}
-
-func (c *ACPConn) reply(id json.RawMessage, result any, rerr *rpcError) {
-	m := rpcMessage{JSONRPC: "2.0", ID: id}
-	if rerr != nil {
-		m.Error = rerr
-	} else {
-		raw, _ := json.Marshal(result)
-		m.Result = raw
-	}
-	if err := c.write(m); err != nil {
-		logger.Warn("acp reply failed", "executor", c.opts.Name, "err", err)
-	}
-}
-
-func (c *ACPConn) write(m rpcMessage) error {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-	_, err = c.stdin.Write(append(b, '\n'))
-	return err
-}
-
-func (c *ACPConn) dropPending(id int64) {
-	c.pendMu.Lock()
-	delete(c.pending, id)
-	c.pendMu.Unlock()
-}
-
-func (c *ACPConn) readLoop(r io.Reader) {
-	defer func() {
-		c.exitErr = c.cmd.Wait()
-		c.pendMu.Lock()
-		for id, ch := range c.pending {
-			ch <- rpcResponse{err: c.deadErr()}
-			delete(c.pending, id)
-		}
-		c.pendMu.Unlock()
-		close(c.done)
-	}()
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(line) == 0 || line[0] != '{' {
-			// Some agents print banners or logs on stdout. They are not
-			// protocol; skip them rather than dying on a parse error.
-			if s := strings.TrimSpace(string(line)); s != "" {
-				logger.Debug("acp non-protocol stdout", "executor", c.opts.Name, "line", truncate(s, 200))
-			}
-			continue
-		}
-		var m rpcMessage
-		if err := json.Unmarshal(line, &m); err != nil {
-			logger.Warn("acp unparseable message", "executor", c.opts.Name, "err", err, "line", truncate(string(line), 200))
-			continue
-		}
-		switch {
-		case m.Method != "" && len(m.ID) > 0:
-			go c.handleRequest(m)
-		case m.Method != "":
-			c.handleNotification(m)
-		case len(m.ID) > 0:
-			var id int64
-			if err := json.Unmarshal(m.ID, &id); err != nil {
-				continue
-			}
-			c.pendMu.Lock()
-			ch, ok := c.pending[id]
-			delete(c.pending, id)
-			c.pendMu.Unlock()
-			if !ok {
-				continue
-			}
-			if m.Error != nil {
-				ch <- rpcResponse{err: m.Error}
-			} else {
-				ch <- rpcResponse{result: m.Result}
-			}
-		}
-	}
-	if err := sc.Err(); err != nil {
-		logger.Warn("acp stdout read failed", "executor", c.opts.Name, "err", err)
-	}
-}
-
-func (c *ACPConn) drainStderr(r io.Reader) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		if s := strings.TrimSpace(sc.Text()); s != "" {
-			logger.Debug("acp stderr", "executor", c.opts.Name, "line", truncate(s, 300))
-		}
-	}
 }
 
 // ---- agent → client ----
@@ -439,14 +215,14 @@ func (c *ACPConn) emit(e Event) {
 	}
 }
 
-func (c *ACPConn) handleNotification(m rpcMessage) {
-	if m.Method != "session/update" {
+func (c *ACPConn) handleNotification(method string, params json.RawMessage) {
+	if method != "session/update" {
 		return
 	}
 	var p struct {
 		Update json.RawMessage `json:"update"`
 	}
-	if err := json.Unmarshal(m.Params, &p); err != nil {
+	if err := json.Unmarshal(params, &p); err != nil {
 		return
 	}
 	if e, ok := parseSessionUpdate(p.Update); ok {
@@ -535,48 +311,43 @@ func rawString(raw json.RawMessage) string {
 	return string(raw)
 }
 
-func (c *ACPConn) handleRequest(m rpcMessage) {
-	switch m.Method {
+func (c *ACPConn) handleRequest(method string, params json.RawMessage) (any, *rpcError) {
+	switch method {
 	case "session/request_permission":
-		c.reply(m.ID, c.decidePermission(m.Params), nil)
+		return c.decidePermission(params), nil
 	case "fs/read_text_file":
 		var p struct {
 			Path  string `json:"path"`
 			Line  int    `json:"line"`
 			Limit int    `json:"limit"`
 		}
-		_ = json.Unmarshal(m.Params, &p)
+		_ = json.Unmarshal(params, &p)
 		if !c.readable(p.Path) {
-			c.reply(m.ID, nil, &rpcError{Code: -32000, Message: "nagobot: read outside allowed directories: " + p.Path})
-			return
+			return nil, &rpcError{Code: -32000, Message: "nagobot: read outside allowed directories: " + p.Path}
 		}
 		data, err := os.ReadFile(p.Path)
 		if err != nil {
-			c.reply(m.ID, nil, &rpcError{Code: -32000, Message: err.Error()})
-			return
+			return nil, &rpcError{Code: -32000, Message: err.Error()}
 		}
-		c.reply(m.ID, map[string]any{"content": sliceLines(string(data), p.Line, p.Limit)}, nil)
+		return map[string]any{"content": sliceLines(string(data), p.Line, p.Limit)}, nil
 	case "fs/write_text_file":
 		var p struct {
 			Path    string `json:"path"`
 			Content string `json:"content"`
 		}
-		_ = json.Unmarshal(m.Params, &p)
+		_ = json.Unmarshal(params, &p)
 		if !c.writable(p.Path) {
-			c.reply(m.ID, nil, &rpcError{Code: -32000, Message: "nagobot: write outside allowed directories: " + p.Path})
-			return
+			return nil, &rpcError{Code: -32000, Message: "nagobot: write outside allowed directories: " + p.Path}
 		}
-		if err := os.MkdirAll(filepath.Dir(p.Path), 0o755); err == nil {
-			err = os.WriteFile(p.Path, []byte(p.Content), 0o644)
-			if err != nil {
-				c.reply(m.ID, nil, &rpcError{Code: -32000, Message: err.Error()})
-				return
-			}
+		if err := os.MkdirAll(filepath.Dir(p.Path), 0o755); err != nil {
+			return nil, &rpcError{Code: -32000, Message: err.Error()}
 		}
-		c.reply(m.ID, nil, nil)
-	default:
-		c.reply(m.ID, nil, &rpcError{Code: -32601, Message: "method not supported by nagobot: " + m.Method})
+		if err := os.WriteFile(p.Path, []byte(p.Content), 0o644); err != nil {
+			return nil, &rpcError{Code: -32000, Message: err.Error()}
+		}
+		return nil, nil
 	}
+	return nil, &rpcError{Code: -32601, Message: "method not supported by nagobot: " + method}
 }
 
 // decidePermission answers session/request_permission. The agent runs

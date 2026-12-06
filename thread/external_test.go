@@ -21,6 +21,9 @@ func TestMain(m *testing.M) {
 		acpfake.ClaudeMain()
 		os.Exit(0)
 	}
+	if os.Getenv(acpfake.CodexEnvVar) != "" {
+		acpfake.CodexMain()
+	}
 	os.Exit(m.Run())
 }
 
@@ -263,6 +266,43 @@ func TestExternalTurnOnClaudeDriver(t *testing.T) {
 	}
 	p := readFakePrompts(t, f.logPath)
 	if !strings.Contains(p[0]["text"], "You are running as a subagent") || p[0]["mode"] != "new" {
+		t.Fatalf("first prompt: %+v", p[0])
+	}
+	if p[1]["text"] != "second" || p[1]["mode"] != "resume" || p[1]["sessionId"] != p[0]["sessionId"] {
+		t.Fatalf("second prompt: %+v", p[1])
+	}
+	if got := session.ReadMeta(f.mgr.SessionDir(key)).ExecutorSessionID; got != p[0]["sessionId"] {
+		t.Fatalf("meta session id = %q", got)
+	}
+}
+
+func TestExternalTurnOnCodexDriver(t *testing.T) {
+	f := newExternalFixture(t)
+	state := filepath.Join(f.allowed, "codex-state")
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.ecfg.Executors["codex"] = config.ExecutorSpec{Driver: config.DriverCodexApp, Command: os.Args[0], Model: "gpt-6.1-sol", Env: map[string]string{
+		acpfake.CodexEnvVar:      "1",
+		acpfake.LogEnvVar:        f.logPath,
+		acpfake.CodexStateEnvVar: state,
+	}}
+	key := "discord:owner:threads:cx"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "codex" })
+	th := f.thread(key)
+	ctx := context.Background()
+	reply, err := th.run(ctx, "first", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
+	if err != nil || !strings.HasPrefix(reply, "echo: ") {
+		t.Fatalf("first: %q %v", reply, err)
+	}
+	// A new process resumes the thread recorded in meta.json.
+	f.mgr.extPool.CloseAll()
+	reply, err = th.run(ctx, "second", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
+	if err != nil || reply != "echo: second" {
+		t.Fatalf("second: %q %v", reply, err)
+	}
+	p := readFakePrompts(t, f.logPath)
+	if !strings.Contains(p[0]["text"], "You are running as a subagent") || p[0]["mode"] != "new" || p[0]["model"] != "gpt-6.1-sol" {
 		t.Fatalf("first prompt: %+v", p[0])
 	}
 	if p[1]["text"] != "second" || p[1]["mode"] != "resume" || p[1]["sessionId"] != p[0]["sessionId"] {
