@@ -438,9 +438,17 @@ func (o *externalObserver) recordToolStep(callID string, tool *externalTool, out
 		return
 	}
 	o.toolSeq++
+	// Agent ids are only unique within one agent turn (agy numbers its steps
+	// "2", "4", ... afresh), and session.jsonl pairs tool results by id, so
+	// the recorded id is scoped to this turn's reply message.
 	if callID == "" {
-		callID = fmt.Sprintf("ext_%d", o.toolSeq)
+		callID = fmt.Sprintf("%d", o.toolSeq)
 	}
+	turnTag := o.msgID
+	if i := strings.LastIndex(turnTag, ":"); i >= 0 {
+		turnTag = turnTag[i+1:]
+	}
+	callID = "ext_" + turnTag + "_" + callID
 	name := tool.fn
 	if name == "" {
 		name = "tool"
