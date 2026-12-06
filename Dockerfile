@@ -20,12 +20,21 @@
 # Deliberately NOT installed: torch/transformers (no local inference — embedding
 # is remote), ffmpeg (transcription is provider-side via audio-capable models;
 # add it only if media manipulation demand shows up).
+# Where the nagobot binary comes from. CI builds it on the runner (with the Go
+# build cache warm) and passes BINARY_SOURCE=prebuilt with the file at
+# dist/nagobot; a plain local `docker build` keeps compiling from source.
+# BuildKit only builds the stage the final COPY reaches, so the unused one
+# costs nothing.
+#
+# The prebuilt path exists because compiling inside the image was the longest
+# step on the release critical path: COPY . . invalidates the stage on every
+# commit, and the container has no Go build cache, so each release recompiled
+# the whole tree from scratch (~50-90s per architecture).
+ARG BINARY_SOURCE=source
+
 # --platform=$BUILDPLATFORM: the Go build always runs on the runner's native
-# arch and CROSS-compiles to $TARGETARCH. Without this, the arm64 leg of the
-# multi-arch build compiles Go under QEMU emulation — by far the slowest step
-# of the release pipeline. Only the runtime stage below (apt/pip layers, which
-# are source-independent and gha-cached) runs emulated.
-FROM --platform=$BUILDPLATFORM golang:1.25 AS build
+# arch and CROSS-compiles to $TARGETARCH, never under emulation.
+FROM --platform=$BUILDPLATFORM golang:1.25 AS build-source
 ARG VERSION=dev
 ARG TARGETOS TARGETARCH
 WORKDIR /src
@@ -35,6 +44,11 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
     -ldflags="-s -w -X github.com/linanwx/nagobot/cmd.Version=${VERSION}" \
     -o /nagobot .
+
+FROM scratch AS build-prebuilt
+COPY --chmod=755 dist/nagobot /nagobot
+
+FROM build-${BINARY_SOURCE} AS build
 
 FROM python:3.12-slim-bookworm
 ARG TARGETARCH
