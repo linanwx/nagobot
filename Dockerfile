@@ -124,6 +124,47 @@ RUN mkdir -p /root/.playwright && printf '%s\n' \
     '    "launchOptions": { "chromiumSandbox": false }' \
     '  }' \
     '}' > /root/.playwright/cli.config.json
+
+# External executors: the owner's membership agent CLIs, which a dispatched
+# subagent can run in (`executors:` in config.yaml). Baked into the image
+# layer for the same reason as the browser stack: installed above the
+# NPM_CONFIG_PREFIX block, so the data mount cannot hide them and an image
+# upgrade is what upgrades them. Self-update is off for all three; an
+# updater writing into the throwaway layer would be undone by the next pull.
+#
+# agy is fetched straight from the release manifest its install.sh reads, and
+# checked against the manifest's sha512. install.sh itself is not run: it
+# installs into ~/.local/bin and then runs `agy install`, which edits shell
+# rc files. The tarball holds one self-contained binary.
+#
+# Credentials do NOT live here. CLAUDE_CONFIG_DIR / CODEX_HOME point into the
+# data mount, and the entrypoint links ~/.gemini (agy has no home override)
+# there too, so a login survives `docker compose pull`. See
+# docs/external-executors.md for how to log each one in.
+ENV CLAUDE_CODE_VERSION=2.1.337 \
+    CODEX_VERSION=0.174.0 \
+    DISABLE_AUTOUPDATER=1 \
+    AGY_CLI_DISABLE_AUTO_UPDATE=1 \
+    CLAUDE_CONFIG_DIR=/root/.nagobot/agents/claude \
+    CODEX_HOME=/root/.nagobot/agents/codex
+RUN set -eux; \
+    npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}"; \
+    rm -rf /root/.npm; \
+    case "$TARGETARCH" in \
+      amd64) AGY_PLATFORM=linux_amd64 ;; \
+      arm64) AGY_PLATFORM=linux_arm64 ;; \
+      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${AGY_PLATFORM}.json" -o /tmp/agy.json; \
+    AGY_URL="$(jq -r .url /tmp/agy.json)"; \
+    AGY_SHA="$(jq -r .sha512 /tmp/agy.json)"; \
+    curl -fsSL "$AGY_URL" -o /tmp/agy.tar.gz; \
+    echo "${AGY_SHA}  /tmp/agy.tar.gz" | sha512sum -c -; \
+    tar -xzf /tmp/agy.tar.gz -C /tmp antigravity; \
+    install -m755 /tmp/antigravity /usr/local/bin/agy; \
+    rm -f /tmp/agy.json /tmp/agy.tar.gz /tmp/antigravity; \
+    claude --version; codex --version; agy --version
+
 COPY --from=build /nagobot /usr/local/bin/nagobot
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Tag to create on the current main commit, e.g. v1.7.85'
+        description: 'Tag to create on the current main commit, e.g. v1.7.85; from another branch, a test image like v1.7.85-exec.1'
         required: true
         type: string
 
@@ -32,8 +32,14 @@ jobs:
       - name: Validate dispatch
         if: github.event_name == 'workflow_dispatch'
         run: |
-          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "dispatch only from main (got $GITHUB_REF)"; exit 1; }
-          echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad version: $RELEASE_TAG"; exit 1; }
+          # main cuts real releases; any other branch only test builds, whose
+          # suffixed version (v1.8.33-exec.1) publishes an image tag and
+          # nothing else: no tag, no GitHub release, no :latest.
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad version: $RELEASE_TAG"; exit 1; }
+          else
+            echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$' || { echo "a branch build needs a suffixed version like v1.8.33-exec.1 (got $RELEASE_TAG)"; exit 1; }
+          fi
           if gh api "repos/${{ github.repository }}/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then
             echo "tag $RELEASE_TAG already exists"; exit 1
           fi
@@ -64,7 +70,10 @@ jobs:
           for pid in $pids; do wait "$pid" || exit 1; done
           sha256sum nagobot-* > checksums.txt
 
+      # A tag with a suffix (v1.8.33-exec.1) is a test build: it publishes only
+      # its own image tag, so no `nagobot update` and no `:latest` pull sees it.
       - name: Create Release
+        if: ${{ !contains(env.RELEASE_TAG, '-') }}
         run: gh release create "$RELEASE_TAG" nagobot-* checksums.txt --target "${{ github.sha }}" --generate-notes --prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -169,8 +178,10 @@ jobs:
         run: |
           set -eux
           repo="ghcr.io/${{ github.repository_owner }}/nagobot"
+          latest="-t ${repo}:latest"
+          case "${{ env.RELEASE_TAG }}" in *-*) latest="" ;; esac
           docker buildx imagetools create \
             -t "${repo}:${{ env.RELEASE_TAG }}" \
-            -t "${repo}:latest" \
+            $latest \
             $(printf "${repo}@sha256:%s " *)
           docker buildx imagetools inspect "${repo}:${{ env.RELEASE_TAG }}"
