@@ -161,6 +161,12 @@ type PreviewConfig struct {
 type ModelConfig struct {
 	Provider  string `json:"provider" yaml:"provider"`
 	ModelType string `json:"modelType" yaml:"modelType"`
+	// Executor, instead of Provider, routes a dispatched subagent/fork of the
+	// matching agent or specialty to an external executor (executors.executors
+	// key); ModelType is then the agent's own model id (optional). Only agent
+	// and specialty rules may carry it. Native model resolution ignores such a
+	// rule, so the same agent run as a main session keeps cascading.
+	Executor string `json:"executor,omitempty" yaml:"executor,omitempty"`
 }
 
 // ModelRule is one entry in the typed model-routing list. Type selects how Name
@@ -172,6 +178,12 @@ type ModelRule struct {
 	Name      string `json:"name" yaml:"name"` // session key | agent name | specialty name
 	Provider  string `json:"provider" yaml:"provider"`
 	ModelType string `json:"modelType" yaml:"modelType"`
+	// Executor, instead of Provider, routes a dispatched subagent/fork of the
+	// matching agent or specialty to an external executor (executors.executors
+	// key); ModelType is then the agent's own model id (optional). Only agent
+	// and specialty rules may carry it. Native model resolution ignores such a
+	// rule, so the same agent run as a main session keeps cascading.
+	Executor string `json:"executor,omitempty" yaml:"executor,omitempty"`
 }
 
 // Rule type constants for ModelRule.Type.

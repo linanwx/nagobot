@@ -24,3 +24,24 @@ func TestRootAllowed(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateExecutorRules(t *testing.T) {
+	ex := &ExecutorsConfig{Executors: map[string]ExecutorSpec{"antigravity": {Driver: DriverAgyCLI, Command: "agy"}}}
+	ok := ModelRule{Type: ModelRuleSpecialty, Name: "search", Executor: "antigravity", ModelType: "gemini-4-hydrogen-medium"}
+	bad := []ModelRule{
+		{Type: ModelRuleSession, Name: "discord:1", Executor: "antigravity"},
+		{Type: ModelRuleAgent, Name: "search", Executor: "antigravity", Provider: "openrouter"},
+		{Type: ModelRuleAgent, Name: "search", Executor: "codex"},
+	}
+	c := &Config{Executors: ex}
+	c.Thread.Models = []ModelRule{ok}
+	if err := c.validateExecutorRules(); err != nil {
+		t.Fatalf("valid rule rejected: %v", err)
+	}
+	for _, r := range bad {
+		c.Thread.Models = []ModelRule{r}
+		if err := c.validateExecutorRules(); err == nil {
+			t.Errorf("rule %+v should be rejected", r)
+		}
+	}
+}

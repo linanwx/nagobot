@@ -39,6 +39,7 @@ type externalFixture struct {
 	ecfg    *config.ExecutorsConfig
 	logPath string
 	allowed string
+	rules   []config.ModelRule
 }
 
 func newExternalFixture(t *testing.T) *externalFixture {
@@ -67,6 +68,8 @@ func newExternalFixture(t *testing.T) *externalFixture {
 		Sessions:    store,
 		Workspace:   tmp,
 		ExecutorsFn: func() *config.ExecutorsConfig { return f.ecfg },
+		ModelsFn:    func() []config.ModelRule { return f.rules },
+		Agents:      newRoutingTestAgents(t, tmp),
 	})
 	t.Cleanup(f.mgr.Shutdown)
 	return f
@@ -100,7 +103,7 @@ func TestResolveChildExecutorRules(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			ext, err := c.th.ValidateChildExecutor(false, "task", c.executor, c.cwd, c.prov, c.model)
+			ext, err := c.th.ValidateChildExecutor(false, "task", "", c.executor, c.cwd, c.prov, c.model)
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 					t.Fatalf("err = %v, want %q", err, c.wantErr)
@@ -116,13 +119,13 @@ func TestResolveChildExecutorRules(t *testing.T) {
 	// Default executor applies to new children of an allowed root only, and
 	// never when a native provider override was asked for.
 	f.ecfg.Default = "fake"
-	if ext, _ := owner.ValidateChildExecutor(false, "d1", "", "", "", ""); !ext {
+	if ext, _ := owner.ValidateChildExecutor(false, "d1", "", "", "", "", ""); !ext {
 		t.Fatal("default executor not applied for the owner")
 	}
-	if ext, _ := owner.ValidateChildExecutor(false, "d2", "", "", "openrouter", "x"); ext {
+	if ext, _ := owner.ValidateChildExecutor(false, "d2", "", "", "", "openrouter", "x"); ext {
 		t.Fatal("default executor must not override an explicit provider")
 	}
-	if ext, _ := group.ValidateChildExecutor(false, "d3", "", "", "", ""); ext {
+	if ext, _ := group.ValidateChildExecutor(false, "d3", "", "", "", "", ""); ext {
 		t.Fatal("default executor leaked into a non-allowed conversation")
 	}
 }
@@ -133,13 +136,13 @@ func TestExecutorBindingNeverChanges(t *testing.T) {
 	key := "discord:owner:threads:job"
 	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "fake"; m.ExecutorModel = "m1" })
 
-	if _, err := owner.ValidateChildExecutor(false, "job", "native", "", "", ""); err == nil || !strings.Contains(err.Error(), "cannot switch") {
+	if _, err := owner.ValidateChildExecutor(false, "job", "", "native", "", "", ""); err == nil || !strings.Contains(err.Error(), "cannot switch") {
 		t.Fatalf("switch to native: %v", err)
 	}
-	if _, err := owner.ValidateChildExecutor(false, "job", "", "", "", "m2"); err == nil {
+	if _, err := owner.ValidateChildExecutor(false, "job", "", "", "", "", "m2"); err == nil {
 		t.Fatal("model change on a bound child was accepted")
 	}
-	if ext, err := owner.ValidateChildExecutor(false, "job", "", "", "", ""); err != nil || !ext {
+	if ext, err := owner.ValidateChildExecutor(false, "job", "", "", "", "", ""); err != nil || !ext {
 		t.Fatalf("plain follow-up: ext=%v err=%v", ext, err)
 	}
 
@@ -149,7 +152,7 @@ func TestExecutorBindingNeverChanges(t *testing.T) {
 		_ = os.MkdirAll(filepath.Dir(p), 0o755)
 		_ = os.WriteFile(p, []byte{}, 0o644)
 	}
-	if _, err := owner.ValidateChildExecutor(false, "old", "fake", "", "", ""); err == nil || !strings.Contains(err.Error(), "cannot switch") {
+	if _, err := owner.ValidateChildExecutor(false, "old", "", "fake", "", "", ""); err == nil || !strings.Contains(err.Error(), "cannot switch") {
 		t.Fatalf("native → external: %v", err)
 	}
 }

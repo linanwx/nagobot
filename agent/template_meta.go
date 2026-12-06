@@ -32,19 +32,24 @@ func (s *StringList) UnmarshalYAML(value *yaml.Node) error {
 
 // TemplateMeta holds the YAML frontmatter fields of an agent template.
 type TemplateMeta struct {
-	Name             string     `yaml:"name"`
-	Description      string     `yaml:"description"`
-	Specialties      StringList `yaml:"specialty"` // one or more specialty tags; scalar or array
+	Name        string     `yaml:"name"`
+	Description string     `yaml:"description"`
+	Specialties StringList `yaml:"specialty"` // one or more specialty tags; scalar or array
 	// SourceSpecialties maps a wake source (e.g. "heartbeat") to a specialty
 	// list. When the turn's wake source matches a key, model resolution tries
 	// that list (left-to-right) before the agent rule and the basic Specialties.
 	SourceSpecialties map[string]StringList `yaml:"source_specialty,omitempty"`
 	Provider          string                `yaml:"provider"`
-	Sections         []string   `yaml:"sections,omitempty"`           // per-session sections to auto-append (e.g. user_memory_section)
-	ContextWindowCap string     `yaml:"context_window_cap,omitempty"` // human-readable cap (e.g. "64k", "200k", "1M") — clamps effective context window for this agent
-	TierLossyMode    string     `yaml:"tier_lossy_mode,omitempty"`    // lossy compression mode: "slide_window" (phase 1) | "ratio" (future)
-	TierLossyKeep    int        `yaml:"tier_lossy_keep,omitempty"`    // slide_window: last N user-assistant turns to retain
-	DisableTools     bool       `yaml:"disable_tools,omitempty"`      // when true, the agent runs with no tools (the tool list is not constructed)
+	Sections          []string              `yaml:"sections,omitempty"`           // per-session sections to auto-append (e.g. user_memory_section)
+	ContextWindowCap  string                `yaml:"context_window_cap,omitempty"` // human-readable cap (e.g. "64k", "200k", "1M") — clamps effective context window for this agent
+	TierLossyMode     string                `yaml:"tier_lossy_mode,omitempty"`    // lossy compression mode: "slide_window" (phase 1) | "ratio" (future)
+	TierLossyKeep     int                   `yaml:"tier_lossy_keep,omitempty"`    // slide_window: last N user-assistant turns to retain
+	DisableTools      bool                  `yaml:"disable_tools,omitempty"`      // when true, the agent runs with no tools (the tool list is not constructed)
+	// ExternalBrief is what an external executor (agy, Claude Code, Codex)
+	// gets in place of this template's body when a thread.models executor
+	// rule routes the agent there: the body is written for nagobot's own
+	// tools and would mislead another agent.
+	ExternalBrief string `yaml:"external_brief,omitempty"`
 }
 
 // ParseTokenAmount parses a human-readable token count.

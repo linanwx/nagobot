@@ -60,3 +60,22 @@ Install each CLI normally and sign in once in a terminal **as the user the
 nagobot service runs as** (`claude`, `codex login`, `agy`). On macOS the
 logins go to the Keychain, on Linux to the home directory. A Linux systemd
 service running as root needs the logins made as root.
+
+## Routing an agent to an executor by default
+
+Instead of naming `executor` on every dispatch, a `thread.models` agent or
+specialty rule can carry `executor` in place of `provider`. `modelType` is then
+the agent's own model id (for agy, see `agy models`; the effort tier is part of
+the id, e.g. `gemini-4-hydrogen-medium`).
+
+```yaml
+thread:
+  models:
+    - type: specialty
+      name: search
+      executor: antigravity
+      modelType: gemini-4-hydrogen-medium
+```
+
+Only new subagents/forks dispatched with that agent named are routed; a main
+session running the agent keeps native routing.

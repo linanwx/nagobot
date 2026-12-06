@@ -60,6 +60,9 @@ func Load() (*Config, error) {
 	if err := cfg.Executors.Validate(); err != nil {
 		return nil, err
 	}
+	if err := cfg.validateExecutorRules(); err != nil {
+		return nil, err
+	}
 
 	migrated := cfg.migrateLegacyModelNames()
 	defaultsChanged := cfg.applyDefaults()
