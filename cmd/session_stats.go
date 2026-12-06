@@ -300,7 +300,7 @@ func resolveModelChain(cfg *config.Config, registry *agent.AgentRegistry, sessio
 		steps = append(steps, resolutionStep{
 			Step:   "model_routing",
 			Lookup: fmt.Sprintf("session[%q]", sessionKey),
-			Found:  r.Provider + " / " + r.ModelType,
+			Found:  r.Label(),
 			Status: "hit",
 		})
 	case config.FindModelRule(rules, config.ModelRuleAgent, agentName) != nil:
@@ -309,7 +309,7 @@ func resolveModelChain(cfg *config.Config, registry *agent.AgentRegistry, sessio
 		steps = append(steps, resolutionStep{
 			Step:   "model_routing",
 			Lookup: fmt.Sprintf("agent[%q]", agentName),
-			Found:  r.Provider + " / " + r.ModelType,
+			Found:  r.Label(),
 			Status: "hit",
 		})
 	default:
@@ -328,7 +328,7 @@ func resolveModelChain(cfg *config.Config, registry *agent.AgentRegistry, sessio
 			steps = append(steps, resolutionStep{
 				Step:   "model_routing",
 				Lookup: fmt.Sprintf("specialty[%q]", matchedSpecialty),
-				Found:  matched.Provider + " / " + matched.ModelType,
+				Found:  matched.Label(),
 				Status: "hit",
 			})
 		} else {

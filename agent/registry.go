@@ -234,14 +234,23 @@ type agentRoute struct {
 	Gap      string // non-empty: capability the resolved model lacks ("vision"/"audio")
 }
 
+// ruleProvider names an executor rule's target as "executor:<name>", so a
+// listing never shows an empty provider.
+func ruleProvider(r *config.ModelRule) string {
+	if r.Executor != "" {
+		return "executor:" + r.Executor
+	}
+	return r.Provider
+}
+
 func resolveAgentRoute(def *AgentDef, rules []config.ModelRule, defProvider, defModel string) agentRoute {
 	route := agentRoute{Provider: defProvider, Model: defModel, Via: "default"}
 	if rule := config.FindModelRule(rules, "agent", def.Name); rule != nil {
-		route = agentRoute{Provider: rule.Provider, Model: rule.ModelType, Via: "agent rule"}
+		route = agentRoute{Provider: ruleProvider(rule), Model: rule.ModelType, Via: "agent rule"}
 	} else {
 		for _, s := range def.Specialties {
 			if rule := config.FindModelRule(rules, "specialty", s); rule != nil {
-				route = agentRoute{Provider: rule.Provider, Model: rule.ModelType, Via: "specialty " + s}
+				route = agentRoute{Provider: ruleProvider(rule), Model: rule.ModelType, Via: "specialty " + s}
 				break
 			}
 		}

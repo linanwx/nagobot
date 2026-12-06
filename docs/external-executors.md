@@ -77,5 +77,11 @@ thread:
       modelType: gemini-4-hydrogen-medium
 ```
 
-Only new subagents/forks dispatched with that agent named are routed; a main
-session running the agent keeps native routing.
+Only new subagents/forks dispatched with that agent named are routed. The rule
+is never skipped: a main session running the agent fails its turn with an
+error (external agents cannot be controlled like a native turn, so they only
+run dispatched subagents), and a dispatch the rule cannot serve (executor not
+configured, conversation outside `allowedRoots`) is refused rather than falling
+back to the next rule. To run such an agent natively in one dispatch, pass
+`provider` and `model`. `nagobot set-model --list` shows these rules as
+`executor:<name> / <model>`.

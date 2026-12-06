@@ -181,7 +181,7 @@ func listModelRouting(cfg *config.Config) error {
 	fmt.Printf("\nModel routing (from %s):\n", cfgPath)
 	fmt.Printf("  %-28s %s / %s (default)\n", "(default)", cfg.GetProvider(), cfg.GetModelType())
 	for _, r := range cfg.Thread.Models {
-		fmt.Printf("  %-28s %s / %s\n", r.Type+":"+r.Name, r.Provider, r.ModelType)
+		fmt.Printf("  %-28s %s\n", r.Type+":"+r.Name, r.Label())
 	}
 
 	// Agent routing: one row per agent showing the ACTUAL resolved model —
@@ -202,7 +202,7 @@ func listModelRouting(cfg *config.Config) error {
 	firstSpecialtyRule := func(specialties []string) (label, via string) {
 		for _, sp := range specialties {
 			if r := config.FindModelRule(cfg.Thread.Models, config.ModelRuleSpecialty, sp); r != nil {
-				return r.Provider + " / " + r.ModelType, sp
+				return r.Label(), sp
 			}
 		}
 		return "", ""
@@ -219,12 +219,15 @@ func listModelRouting(cfg *config.Config) error {
 		// sub-rows below rather than folded into this model.
 		routingLabel := defaultLabel + " (default)"
 		if r := config.FindModelRule(cfg.Thread.Models, config.ModelRuleAgent, a.Name); r != nil {
-			routingLabel = r.Provider + " / " + r.ModelType + " (agent rule)"
+			routingLabel = r.Label() + " (agent rule)"
 		} else if label, via := firstSpecialtyRule(a.Specialties); label != "" {
 			routingLabel = label
 			if len(a.Specialties) > 1 {
 				routingLabel += " (via " + via + ")"
 			}
+		}
+		if strings.HasPrefix(routingLabel, "executor:") {
+			routingLabel += " — dispatched subagents only; a main session on this agent errors"
 		}
 		fmt.Printf("  %-20s %-20s %s\n", a.Name, specialtyLabel, routingLabel)
 

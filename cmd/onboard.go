@@ -138,7 +138,7 @@ func runOnboard(cmd *cobra.Command, _ []string) error {
 
 		// Check existing override from prior onboard.
 		var existingMC *config.ModelConfig
-		if r := config.FindModelRule(existing.Thread.Models, config.ModelRuleSpecialty, g.ModelType); r != nil {
+		if r := config.FindModelRule(existing.Thread.Models, config.ModelRuleSpecialty, g.ModelType); r != nil && r.Executor == "" {
 			existingMC = &config.ModelConfig{Provider: r.Provider, ModelType: r.ModelType}
 		}
 

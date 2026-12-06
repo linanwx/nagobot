@@ -639,8 +639,19 @@ func (t *Thread) resolveChildExecutor(key, agentName, executor, cwd, providerNam
 
 	root, _ := userFacingAncestor(key)
 	name := executor
+	if name == config.ExecutorNative && providerName == "" {
+		// Native without a provider would resolve through thread.models,
+		// where this agent's executor rule refuses the turn.
+		if routed, _, ok, _ := t.routedExecutor(agentName, root, ecfg); ok && routed != config.ExecutorNative {
+			return childExecutor{}, fmt.Errorf("agent %q is routed to executor %q by thread.models; executor native needs params.provider and params.model", agentName, routed)
+		}
+	}
 	if name == "" && providerName == "" {
-		if routed, routedModel, ok := t.routedExecutor(agentName, root, ecfg); ok {
+		routed, routedModel, ok, err := t.routedExecutor(agentName, root, ecfg)
+		if err != nil {
+			return childExecutor{}, err
+		}
+		if ok {
 			name = routed
 			if name != config.ExecutorNative && model == "" {
 				model = routedModel
@@ -828,48 +839,46 @@ func (m *Manager) isExternalSession(sessionKey string) bool {
 
 // routedExecutor applies thread.models to a new child of agentName: the agent
 // rule, then the agent's specialties left to right, native and executor rules
-// competing in that one order. The first rule that can route decides; an
-// executor rule whose executor is unusable here (not configured, or this
-// conversation not in allowedRoots) is treated as absent and the cascade goes
-// on. ok is false when no rule matched, so the caller falls back to
-// executors.default. Only an explicitly named agent is routed.
-func (t *Thread) routedExecutor(agentName, root string, ecfg *config.ExecutorsConfig) (name, model string, ok bool) {
+// in that one order. The first matching rule decides; an executor rule that
+// cannot apply here (executor not configured, conversation outside
+// allowedRoots) is an error, not a reason to try the next rule. ok is false
+// when no rule matched, so the caller falls back to executors.default. Only
+// an explicitly named agent is routed.
+func (t *Thread) routedExecutor(agentName, root string, ecfg *config.ExecutorsConfig) (name, model string, ok bool, err error) {
 	cfg := t.cfg()
 	if agentName == "" || cfg.Agents == nil {
-		return "", "", false
+		return "", "", false, nil
 	}
 	def := cfg.Agents.Def(agentName)
 	if def == nil {
-		return "", "", false
+		return "", "", false, nil
 	}
 	rules := cfg.Models
 	if cfg.ModelsFn != nil {
 		rules = cfg.ModelsFn()
 	}
-	try := func(r *config.ModelRule) (string, string, bool) {
-		if r == nil {
-			return "", "", false
-		}
-		if r.Executor == "" {
-			return config.ExecutorNative, "", true
-		}
-		if _, exists := ecfg.Spec(r.Executor); !exists || !ecfg.RootAllowed(root) {
-			return "", "", false
-		}
-		return r.Executor, r.ModelType, true
-	}
-	if n, m, hit := try(config.FindRoutingRule(rules, config.ModelRuleAgent, def.Name)); hit {
-		return n, m, true
-	}
+	r := config.FindModelRule(rules, config.ModelRuleAgent, def.Name)
 	for _, sp := range def.Specialties {
-		if sp == "" {
-			continue
+		if r != nil {
+			break
 		}
-		if n, m, hit := try(config.FindRoutingRule(rules, config.ModelRuleSpecialty, sp)); hit {
-			return n, m, true
+		if sp != "" {
+			r = config.FindModelRule(rules, config.ModelRuleSpecialty, sp)
 		}
 	}
-	return "", "", false
+	switch {
+	case r == nil:
+		return "", "", false, nil
+	case r.Executor == "":
+		return config.ExecutorNative, "", true, nil
+	}
+	if _, exists := ecfg.Spec(r.Executor); !exists {
+		return "", "", false, fmt.Errorf("agent %q is routed to executor %q (thread.models %s:%s), which is not configured", agentName, r.Executor, r.Type, r.Name)
+	}
+	if !ecfg.RootAllowed(root) {
+		return "", "", false, fmt.Errorf("agent %q is routed to executor %q (thread.models %s:%s), but external executors are not enabled for this conversation (%s); pass params.provider to run it natively", agentName, r.Executor, r.Type, r.Name, root)
+	}
+	return r.Executor, r.ModelType, true, nil
 }
 
 // externalSkillDirs lists where skill files live, builtin first (it wins on

@@ -57,19 +57,50 @@ func TestExecutorRuleRoutesAgentBySpecialty(t *testing.T) {
 	if ce, _ := owner.resolveChildExecutor(owner.childKey(false, "c1"), "coder", "", "", "", ""); ce.external() {
 		t.Fatal("coder must stay native")
 	}
-	// Outside allowedRoots the executor rule is absent and the cascade
-	// reaches the native toolcall rule.
-	if ce, err := group.resolveChildExecutor(group.childKey(false, "s4"), "search", "", "", "", ""); err != nil || ce.external() {
-		t.Fatalf("group search must cascade to native, got %+v err=%v", ce, err)
+	// Outside allowedRoots the executor rule does not fall back to the next
+	// rule: the dispatch is refused and says how to run it natively.
+	if _, err := group.resolveChildExecutor(group.childKey(false, "s4"), "search", "", "", "", ""); err == nil || !strings.Contains(err.Error(), "params.provider") {
+		t.Fatalf("group search must be refused, got err=%v", err)
+	}
+	// Explicit native without a provider would hit the executor rule at run
+	// time, so it is refused at dispatch.
+	if _, err := owner.resolveChildExecutor(owner.childKey(false, "s6"), "search", config.ExecutorNative, "", "", ""); err == nil {
+		t.Fatal("explicit native without provider must be refused for an executor-routed agent")
 	}
 	// An agent rule outranks the specialty rule.
 	f.rules = append([]config.ModelRule{{Type: config.ModelRuleAgent, Name: "search", Provider: "openrouter", ModelType: "y"}}, f.rules...)
 	if ce, _ := owner.resolveChildExecutor(owner.childKey(false, "s5"), "search", "", "", "", ""); ce.external() {
 		t.Fatal("native agent rule must outrank executor specialty rule")
 	}
-	// Native resolution never sees executor rules.
-	if r := config.FindModelRule(f.rules, config.ModelRuleSpecialty, "search"); r != nil {
-		t.Fatalf("FindModelRule returned an executor rule: %+v", r)
+}
+
+// A session that runs natively (a main session) on an agent that
+// thread.models routes to an executor fails the turn; it never falls back to
+// the next rule.
+func TestMainSessionOnExecutorRoutedAgentErrors(t *testing.T) {
+	f := newExternalFixture(t)
+	f.rules = []config.ModelRule{
+		{Type: config.ModelRuleAgent, Name: "search", Executor: "fake"},
+		{Type: config.ModelRuleSpecialty, Name: "search", Provider: "openrouter", ModelType: "x"},
+	}
+	th := f.thread("discord:owner")
+	a, err := f.mgr.cfg.Agents.New("search")
+	if err != nil {
+		t.Fatal(err)
+	}
+	th.Agent = a
+	th.tools = tools.NewRegistry()
+	if mc := th.resolvedModelConfig(); mc != nil {
+		t.Fatalf("executor rule must not resolve to a native model, got %+v", mc)
+	}
+	_, err = th.run(context.Background(), "hi", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeDiscord))
+	if err == nil || !strings.Contains(err.Error(), "only run dispatched subagents") {
+		t.Fatalf("main session must fail the turn, got %v", err)
+	}
+	// A provider override on the wake bypasses rules entirely.
+	th.modelOverrideProvider, th.modelOverrideModel = "openrouter", "x"
+	if err := th.executorRuleConflict(); err != nil {
+		t.Fatalf("override must bypass the rule: %v", err)
 	}
 }
 
