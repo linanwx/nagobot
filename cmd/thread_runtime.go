@@ -314,6 +314,14 @@ func buildThreadManager(cfg *config.Config, enableSessions bool) (*thread.Manage
 			}
 			return c.GetCompressionPercents()
 		},
+		ExecutorsFn: func() *config.ExecutorsConfig {
+			c, err := config.Load()
+			if err != nil {
+				logger.Error("config reload failed; executors keep their startup values", "err", err)
+				return cfg.Executors
+			}
+			return c.Executors
+		},
 		SessionTimezoneFor: cfg.SessionTimezone,
 		MetricsStore:       metricsStore,
 		Sections:           initSectionRegistry(workspace),

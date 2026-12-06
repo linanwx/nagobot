@@ -143,6 +143,12 @@ func (m *Manager) tryTier3Compress(sessionKey string) { m.tryAICompress(sessionK
 // higher-usage WarnToken reserve; otherwise the Tier 2 reserve is used.
 func (m *Manager) tryAICompress(sessionKey string, tier3 bool) {
 	cfg := m.cfg
+	// An external agent keeps and compacts its own context; nagobot's copy
+	// of the session is a record, and a compression wake would be sent to
+	// the agent as a task.
+	if m.isExternalSession(sessionKey) {
+		return
+	}
 
 	sess, err := cfg.Sessions.Reload(sessionKey)
 	if err != nil || len(sess.Messages) == 0 {
@@ -600,6 +606,9 @@ func extractSkillName(content string) string {
 // handled here — it clears at turn-start (see clearIfStateless in run.go).
 func (m *Manager) tryTierLossyCompress(sessionKey string) {
 	cfg := m.cfg
+	if m.isExternalSession(sessionKey) {
+		return
+	}
 	if cfg.Agents == nil {
 		return
 	}

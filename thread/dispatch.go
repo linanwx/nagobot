@@ -102,7 +102,7 @@ func (t *Thread) SendToCaller(ctx context.Context, body string) error {
 // CreateOrWakeSubagent creates (or wakes existing) a subagent thread at
 // {current}:threads:{taskID}. The optional agent name overrides any previously
 // persisted agent on the session meta.
-func (t *Thread) CreateOrWakeSubagent(ctx context.Context, agentName, taskID, body, overrideProvider, overrideModel string) (string, string, error) {
+func (t *Thread) CreateOrWakeSubagent(ctx context.Context, agentName, taskID, body, overrideProvider, overrideModel, executor, cwd string) (string, string, error) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return "", "", fmt.Errorf("task_id is required")
@@ -116,7 +116,7 @@ func (t *Thread) CreateOrWakeSubagent(ctx context.Context, agentName, taskID, bo
 	}
 	key := parent + session.ThreadsSessionInfix + taskID
 
-	note, err := t.createOrWake(ctx, key, agentName, body, false, "", overrideProvider, overrideModel)
+	note, err := t.createOrWake(ctx, key, agentName, body, false, "", overrideProvider, overrideModel, executor, cwd)
 	if err != nil {
 		return "", "", err
 	}
@@ -126,7 +126,7 @@ func (t *Thread) CreateOrWakeSubagent(ctx context.Context, agentName, taskID, bo
 // CreateOrWakeFork creates (or wakes existing) a fork session at
 // {current}:fork:{taskID}. On new creation, the current session's history is
 // copied (stripped) via session.CreateFork. Agent name overrides meta.
-func (t *Thread) CreateOrWakeFork(ctx context.Context, agentName, taskID, body, overrideProvider, overrideModel string) (string, string, error) {
+func (t *Thread) CreateOrWakeFork(ctx context.Context, agentName, taskID, body, overrideProvider, overrideModel, executor, cwd string) (string, string, error) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return "", "", fmt.Errorf("task_id is required")
@@ -144,7 +144,7 @@ func (t *Thread) CreateOrWakeFork(ctx context.Context, agentName, taskID, body, 
 	}
 	key := parent + ":fork:" + taskID
 
-	note, err := t.createOrWake(ctx, key, agentName, body, true, t.sessionKey, overrideProvider, overrideModel)
+	note, err := t.createOrWake(ctx, key, agentName, body, true, t.sessionKey, overrideProvider, overrideModel, executor, cwd)
 	if err != nil {
 		return "", "", err
 	}
@@ -362,8 +362,20 @@ func (t *Thread) SignalHalt() {
 //   - session exists → optionally update meta agent, enqueue wake, return "resumed"
 //   - session missing → if forkFrom != "", create fork from that source; else fresh spawn.
 //     Then enqueue wake. Returns "created" or "forked-from:<src>".
-func (t *Thread) createOrWake(ctx context.Context, key, agentName, body string, isFork bool, forkFrom, overrideProvider, overrideModel string) (string, error) {
+func (t *Thread) createOrWake(ctx context.Context, key, agentName, body string, isFork bool, forkFrom, overrideProvider, overrideModel, executor, cwd string) (string, error) {
 	cfg := t.cfg()
+	// Resolve the executor before anything is created: a refused binding must
+	// leave no session behind. Dispatch validation ran the same check, so a
+	// failure here means config changed in between.
+	ce, err := t.resolveChildExecutor(key, executor, cwd, overrideProvider, overrideModel)
+	if err != nil {
+		return "", err
+	}
+	if ce.external() {
+		// The model belongs to the agent, not to a nagobot provider; it is
+		// kept in meta.json and applied when the agent session opens.
+		overrideProvider, overrideModel = "", ""
+	}
 	note := ""
 	exists := false
 	if cfg.Sessions != nil {
@@ -399,6 +411,16 @@ func (t *Thread) createOrWake(ctx context.Context, key, agentName, body string, 
 		note = "forked-from:" + forkFrom
 	} else {
 		note = "created"
+	}
+	if ce.bind {
+		session.UpdateMeta(t.mgr.SessionDir(key), func(meta *session.Meta) {
+			meta.Executor = ce.name
+			meta.ExecutorCwd = ce.cwd
+			meta.ExecutorModel = ce.model
+		})
+		if ce.external() {
+			note += " executor:" + ce.name
+		}
 	}
 
 	// Wake the target. NewThread (inside Wake) creates the thread if needed,

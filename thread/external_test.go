@@ -1,0 +1,237 @@
+package thread
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/linanwx/nagobot/config"
+	"github.com/linanwx/nagobot/extagent/acpfake"
+	"github.com/linanwx/nagobot/session"
+)
+
+func TestMain(m *testing.M) {
+	if os.Getenv(acpfake.EnvVar) != "" {
+		acpfake.Main()
+	}
+	os.Exit(m.Run())
+}
+
+type externalFixture struct {
+	mgr     *Manager
+	ecfg    *config.ExecutorsConfig
+	logPath string
+	allowed string
+}
+
+func newExternalFixture(t *testing.T) *externalFixture {
+	t.Helper()
+	tmp := t.TempDir()
+	store, err := session.NewManager(filepath.Join(tmp, "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := filepath.Join(tmp, "projects")
+	if err := os.MkdirAll(filepath.Join(allowed, "repo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := &externalFixture{logPath: filepath.Join(tmp, "prompts.jsonl"), allowed: allowed}
+	f.ecfg = &config.ExecutorsConfig{
+		Executors: map[string]config.ExecutorSpec{
+			"fake": {Driver: config.DriverACP, Command: os.Args[0], Env: map[string]string{
+				acpfake.EnvVar:    "1",
+				acpfake.LogEnvVar: f.logPath,
+			}},
+		},
+		AllowedRoots: []string{"discord:owner"},
+		AllowedDirs:  []string{allowed},
+	}
+	f.mgr = NewManager(&ThreadConfig{
+		Sessions:    store,
+		Workspace:   tmp,
+		ExecutorsFn: func() *config.ExecutorsConfig { return f.ecfg },
+	})
+	t.Cleanup(f.mgr.Shutdown)
+	return f
+}
+
+func (f *externalFixture) thread(key string) *Thread {
+	return &Thread{sessionKey: key, mgr: f.mgr}
+}
+
+func TestResolveChildExecutorRules(t *testing.T) {
+	f := newExternalFixture(t)
+	owner := f.thread("discord:owner")
+	group := f.thread("discord:group")
+	repo := filepath.Join(f.allowed, "repo")
+
+	cases := []struct {
+		name                       string
+		th                         *Thread
+		executor, cwd, prov, model string
+		wantExternal               bool
+		wantErr                    string
+	}{
+		{"default is native", owner, "", "", "", "", false, ""},
+		{"external for the owner", owner, "fake", repo, "", "m", true, ""},
+		{"unknown executor", owner, "nope", "", "", "", false, "not configured"},
+		{"not for other conversations", group, "fake", "", "", "", false, "not enabled"},
+		{"provider does not apply", owner, "fake", "", "openrouter", "x", false, "provider applies only"},
+		{"cwd outside allowedDirs", owner, "fake", "/etc", "", "", false, "outside executors.allowedDirs"},
+		{"cwd without external", owner, "", repo, "", "", false, "only to external"},
+		{"explicit native", owner, "native", "", "", "", false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ext, err := c.th.ValidateChildExecutor(false, "task", c.executor, c.cwd, c.prov, c.model)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err = %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil || ext != c.wantExternal {
+				t.Fatalf("ext=%v err=%v", ext, err)
+			}
+		})
+	}
+
+	// Default executor applies to new children of an allowed root only, and
+	// never when a native provider override was asked for.
+	f.ecfg.Default = "fake"
+	if ext, _ := owner.ValidateChildExecutor(false, "d1", "", "", "", ""); !ext {
+		t.Fatal("default executor not applied for the owner")
+	}
+	if ext, _ := owner.ValidateChildExecutor(false, "d2", "", "", "openrouter", "x"); ext {
+		t.Fatal("default executor must not override an explicit provider")
+	}
+	if ext, _ := group.ValidateChildExecutor(false, "d3", "", "", "", ""); ext {
+		t.Fatal("default executor leaked into a non-allowed conversation")
+	}
+}
+
+func TestExecutorBindingNeverChanges(t *testing.T) {
+	f := newExternalFixture(t)
+	owner := f.thread("discord:owner")
+	key := "discord:owner:threads:job"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) { m.Executor = "fake"; m.ExecutorModel = "m1" })
+
+	if _, err := owner.ValidateChildExecutor(false, "job", "native", "", "", ""); err == nil || !strings.Contains(err.Error(), "cannot switch") {
+		t.Fatalf("switch to native: %v", err)
+	}
+	if _, err := owner.ValidateChildExecutor(false, "job", "", "", "", "m2"); err == nil {
+		t.Fatal("model change on a bound child was accepted")
+	}
+	if ext, err := owner.ValidateChildExecutor(false, "job", "", "", "", ""); err != nil || !ext {
+		t.Fatalf("plain follow-up: ext=%v err=%v", ext, err)
+	}
+
+	// A native child that already exists cannot become external.
+	nativeKey := "discord:owner:threads:old"
+	if p, _ := owner.sessionFilePathFor(nativeKey); p != "" {
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte{}, 0o644)
+	}
+	if _, err := owner.ValidateChildExecutor(false, "old", "fake", "", "", ""); err == nil || !strings.Contains(err.Error(), "cannot switch") {
+		t.Fatalf("native → external: %v", err)
+	}
+}
+
+func readFakePrompts(t *testing.T, path string) []map[string]string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var m map[string]string
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// End to end through run(): the turn goes to the agent, the reply lands in
+// session.jsonl, the agent session id is kept in meta.json, the reading list
+// is sent only on the first prompt of an agent session, and the model chosen
+// at dispatch reaches the agent.
+func TestExternalTurnRunsInTheAgent(t *testing.T) {
+	f := newExternalFixture(t)
+	rootDir := f.mgr.SessionDir("discord:owner")
+	_ = os.MkdirAll(rootDir, 0o755)
+	_ = os.WriteFile(filepath.Join(rootDir, "USER.md"), []byte("likes tea"), 0o644)
+
+	key := "discord:owner:threads:job"
+	session.UpdateMeta(f.mgr.SessionDir(key), func(m *session.Meta) {
+		m.Executor = "fake"
+		m.ExecutorModel = "m-high"
+	})
+	th := f.thread(key)
+	ctx := context.Background()
+
+	reply, err := th.run(ctx, "---\nsender: session\n---\nfirst task", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(reply, "echo: You are running as a subagent of nagobot") {
+		t.Fatalf("reply = %q", reply)
+	}
+	reply2, err := th.run(ctx, "second task", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
+	if err != nil || reply2 != "echo: second task" {
+		t.Fatalf("second turn: %q %v", reply2, err)
+	}
+
+	prompts := readFakePrompts(t, f.logPath)
+	if len(prompts) != 2 {
+		t.Fatalf("prompts = %d", len(prompts))
+	}
+	if !strings.Contains(prompts[0]["text"], filepath.Join(rootDir, "USER.md")) || !strings.Contains(prompts[0]["text"], "first task") {
+		t.Fatalf("first prompt lacks the reading list or task: %q", prompts[0]["text"])
+	}
+	if strings.Contains(prompts[0]["text"], "sender: session") {
+		t.Fatal("wake frontmatter leaked to the agent")
+	}
+	if prompts[1]["text"] != "second task" {
+		t.Fatalf("second prompt repeated the preamble: %q", prompts[1]["text"])
+	}
+	if prompts[0]["model"] != "m-high" {
+		t.Fatalf("model = %q", prompts[0]["model"])
+	}
+	meta := session.ReadMeta(f.mgr.SessionDir(key))
+	if meta.ExecutorSessionID == "" || meta.ExecutorSessionID != prompts[0]["sessionId"] {
+		t.Fatalf("session id not persisted: %+v", meta)
+	}
+
+	sess, err := f.mgr.cfg.Sessions.Reload(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roles []string
+	for _, m := range sess.Messages {
+		roles = append(roles, m.Role)
+	}
+	if strings.Join(roles, ",") != "user,assistant,user,assistant" {
+		t.Fatalf("session roles = %v", roles)
+	}
+
+	// A restarted daemon (empty pool) resumes the same agent session and
+	// does not resend the preamble.
+	f.mgr.extPool.CloseAll()
+	if _, err := th.run(ctx, "third task", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession)); err != nil {
+		t.Fatal(err)
+	}
+	prompts = readFakePrompts(t, f.logPath)
+	if got := prompts[2]; got["sessionId"] != meta.ExecutorSessionID || got["text"] != "third task" || got["model"] != "m-high" {
+		t.Fatalf("resume: %+v", got)
+	}
+
+	if th.lastTurnMetrics == nil || th.lastTurnMetrics.TotalToolCalls < 1 {
+		t.Fatalf("progress metrics not fed: %+v", th.lastTurnMetrics)
+	}
+}

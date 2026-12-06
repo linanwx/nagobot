@@ -88,6 +88,19 @@ type Meta struct {
 	// Used for calibrating estimation accuracy and (eventually) compression
 	// trigger correction.
 	TokenEstimateRatios map[string][]TokenRatioSample `json:"tokenEstimateRatios,omitempty"`
+
+	// Executor binds the session to the external agent that runs its turns
+	// (e.g. "antigravity"). Empty means native. Set once, at the dispatch that
+	// creates the session, and never changed: an external agent's session
+	// cannot be handed to another agent or back to the native runner.
+	Executor string `json:"executor,omitempty"`
+	// ExecutorCwd is the working directory the external agent runs in.
+	ExecutorCwd string `json:"executorCwd,omitempty"`
+	// ExecutorModel is the agent-side model id chosen at dispatch, if any.
+	ExecutorModel string `json:"executorModel,omitempty"`
+	// ExecutorSessionID is the agent-side session id, resumed on the next
+	// process start so the agent keeps its own conversation context.
+	ExecutorSessionID string `json:"executorSessionId,omitempty"`
 }
 
 // TokenRatioSample is one observation of estimation accuracy for a given

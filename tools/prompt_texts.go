@@ -13,7 +13,7 @@ var (
 	// never written into the file: it sits in the cached tool prefix, and a
 	// stale target name there is shown to every model on every turn while
 	// nothing rejects it.
-	promptToolDispatch     = prompts.DeclareTool("dispatch", prompts.WithVars("TASK_ID_TARGETS"))
+	promptToolDispatch     = prompts.DeclareTool("dispatch", prompts.WithVars("TASK_ID_TARGETS", "EXECUTORS"))
 	promptToolCheckSession = prompts.DeclareTool("check_session", prompts.WithVars("TASK_ID_TARGETS"))
 	promptToolExec         = prompts.DeclareTool("exec")
 	promptToolReadFile     = prompts.DeclareTool("read_file")

@@ -57,6 +57,9 @@ func Load() (*Config, error) {
 	if err := cfg.validateCompression(); err != nil {
 		return nil, err
 	}
+	if err := cfg.Executors.Validate(); err != nil {
+		return nil, err
+	}
 
 	migrated := cfg.migrateLegacyModelNames()
 	defaultsChanged := cfg.applyDefaults()

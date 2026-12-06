@@ -26,6 +26,9 @@ type mockDispatchHost struct {
 	wokeSessions  []wakeCall
 	failAgent     string          // when non-empty, create/wake of this agent returns error
 	validModels   map[string]bool // "provider:model" pairs accepted by ValidateModelOverride; nil → all accepted
+	// externalExecutors names executors ValidateChildExecutor treats as
+	// external; any other non-empty, non-native name is refused.
+	externalExecutors map[string]bool
 }
 
 type subagentCall struct {
@@ -51,7 +54,7 @@ func (m *mockDispatchHost) SendToCaller(_ context.Context, body string) error {
 	m.sentToCaller = body
 	return nil
 }
-func (m *mockDispatchHost) CreateOrWakeSubagent(_ context.Context, agent, taskID, body, overrideProvider, overrideModel string) (string, string, error) {
+func (m *mockDispatchHost) CreateOrWakeSubagent(_ context.Context, agent, taskID, body, overrideProvider, overrideModel, _, _ string) (string, string, error) {
 	if m.failAgent != "" && agent == m.failAgent {
 		return "", "", fmt.Errorf("simulated failure")
 	}
@@ -63,7 +66,7 @@ func (m *mockDispatchHost) CreateOrWakeSubagent(_ context.Context, agent, taskID
 	}
 	return key, note, nil
 }
-func (m *mockDispatchHost) CreateOrWakeFork(_ context.Context, agent, taskID, body, overrideProvider, overrideModel string) (string, string, error) {
+func (m *mockDispatchHost) CreateOrWakeFork(_ context.Context, agent, taskID, body, overrideProvider, overrideModel, _, _ string) (string, string, error) {
 	if m.failAgent != "" && agent == m.failAgent {
 		return "", "", fmt.Errorf("simulated failure")
 	}
@@ -84,6 +87,16 @@ func (m *mockDispatchHost) ValidateModelOverride(provider, model string) error {
 	}
 	return fmt.Errorf("model override: %s/%s not available", provider, model)
 }
+func (m *mockDispatchHost) ValidateChildExecutor(_ bool, _, executor, _, _, _ string) (bool, error) {
+	if m.externalExecutors[executor] {
+		return true, nil
+	}
+	if executor != "" && executor != "native" {
+		return false, fmt.Errorf("executor %q is not configured", executor)
+	}
+	return false, nil
+}
+func (m *mockDispatchHost) AvailableExecutors() ([]string, string) { return nil, "" }
 func (m *mockDispatchHost) WakeSession(_ context.Context, sessionKey, body string) error {
 	m.wokeSessions = append(m.wokeSessions, wakeCall{sessionKey, body})
 	return nil
