@@ -45,7 +45,7 @@ func TestAgyPromptMapsStreamJSONAndResumes(t *testing.T) {
 		t.Fatalf("usage = %+v", res.Usage)
 	}
 	got := rec.kinds()
-	want := []EventKind{EventThought, EventText, EventToolCall, EventToolUpdate, EventText}
+	want := []EventKind{EventSession, EventThought, EventText, EventToolCall, EventToolUpdate, EventText}
 	if len(got) != len(want) {
 		t.Fatalf("events = %v", got)
 	}
@@ -160,5 +160,36 @@ func TestAgySteerBeforeConversationRestartsTheTask(t *testing.T) {
 	res, err := c.Prompt(ctx, "SLOWEARLY", nil)
 	if err != nil || res.Text != "restarted: smaller please" {
 		t.Fatalf("steer: %+v, %v", res, err)
+	}
+}
+
+// Shapes captured from agy 1.5.25 stream-json (2026-12-06): search_web's DONE
+// line has no tool_info.output at all.
+func TestAgyParserNamesMissingToolOutputAndAnnouncesID(t *testing.T) {
+	var evs []Event
+	var gotID string
+	p := &agyParser{h: func(e Event) { evs = append(evs, e) }, tools: map[int]bool{}, onID: func(id string) { gotID = id }}
+	p.line([]byte(`{"event":"init","conversation_id":"conv-1"}`))
+	if gotID != "conv-1" {
+		t.Fatalf("id not announced at init: %q", gotID)
+	}
+	p.line([]byte(`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"search_web","tool_info":{"name":"search_web","parameters":{"query":"go"}}}}`))
+	p.line([]byte(`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":2,"state":"DONE","step_type":"tool","tool_name":"search_web","duration_seconds":1.8,"tool_info":{"name":"search_web","parameters":{"query":"go"}}}}`))
+	p.line([]byte(`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":3,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/x"},"output":"1 lines, 3 bytes"}}}`))
+	var sessions int
+	var outs []string
+	for _, e := range evs {
+		switch e.Kind {
+		case EventSession:
+			sessions++
+		case EventToolUpdate:
+			outs = append(outs, e.Output)
+		}
+	}
+	if sessions != 1 {
+		t.Fatalf("session events = %d, want 1 (only on change)", sessions)
+	}
+	if len(outs) != 2 || !strings.Contains(outs[0], "does not report the output of search_web") || outs[1] != "1 lines, 3 bytes" {
+		t.Fatalf("outputs = %q", outs)
 	}
 }

@@ -3,8 +3,8 @@ package thread
 import (
 	"context"
 	"os"
-	"strings"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/linanwx/nagobot/agent"

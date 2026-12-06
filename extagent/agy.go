@@ -227,7 +227,11 @@ func (c *AgyConn) runOnce(ctx context.Context, text string, h Handler) (Result, 
 		}
 	}()
 
-	p := &agyParser{h: h, tools: map[int]bool{}}
+	p := &agyParser{h: h, tools: map[int]bool{}, onID: func(id string) {
+		c.mu.Lock()
+		c.conversationID = id
+		c.mu.Unlock()
+	}}
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
 	for sc.Scan() {
@@ -274,6 +278,7 @@ type agyParser struct {
 	usage          Usage
 	denied         []string
 	tools          map[int]bool // tool steps already announced
+	onID           func(id string)
 }
 
 type agyUsage struct {
@@ -346,8 +351,14 @@ func (p *agyParser) line(b []byte) {
 		return
 	}
 	for _, id := range []string{m.ConversationID, m.Step.ConversationID, m.Result.ConversationID} {
-		if id != "" {
+		if id != "" && id != p.conversationID {
 			p.conversationID = id
+			// Announced at once, not after the run: a restart mid-turn must
+			// still be able to resume this conversation.
+			if p.onID != nil {
+				p.onID(id)
+			}
+			p.emit(Event{Kind: EventSession, Text: id})
 		}
 	}
 	switch m.Event {
@@ -372,7 +383,7 @@ func (p *agyParser) line(b []byte) {
 			switch s.State {
 			case "DONE":
 				p.emit(Event{Kind: EventToolUpdate, ToolCallID: id, Title: name, ToolKind: agyToolKind(name),
-					Status: "completed", Output: agyText(s.ToolInfo.Output)})
+					Status: "completed", Output: agyDoneOutput(name, s.ToolInfo.Output)})
 			case "ERROR":
 				p.emit(Event{Kind: EventToolUpdate, ToolCallID: id, Title: name, ToolKind: agyToolKind(name),
 					Status: "failed", Output: firstNonEmpty(agyText(s.ToolInfo.Error), agyText(s.ToolInfo.Output))})
@@ -412,6 +423,18 @@ func (p *agyParser) stopReason() string {
 	default:
 		return "error"
 	}
+}
+
+// agyDoneOutput is a finished tool's output. agy's stream-json leaves some
+// tools' results out entirely (probed 2026-12-06, agy 1.5.25: search_web DONE
+// carries no tool_info.output at all; read_file only "1 lines, 3 bytes"), so an
+// empty one is said out loud rather than recorded as a blank result that reads
+// as "the tool found nothing".
+func agyDoneOutput(name string, raw json.RawMessage) string {
+	if out := agyText(raw); out != "" {
+		return out
+	}
+	return "(agy does not report the output of " + firstNonEmpty(name, "this tool") + "; the agent saw it, the stream did not carry it)"
 }
 
 // agyText renders a tool output or error, which may be a string or JSON.

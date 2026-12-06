@@ -551,6 +551,12 @@ func (o *externalObserver) handle(e extagent.Event) {
 		default:
 			o.metrics.SetCurrentTool(tool.name)
 		}
+	case extagent.EventSession:
+		// Persisted as soon as the agent names it, so a restart mid-turn can
+		// still resume the conversation instead of starting a fresh one.
+		if dir := o.t.mgr.SessionDir(o.t.sessionKey); e.Text != "" && session.ReadMeta(dir).ExecutorSessionID != e.Text {
+			session.UpdateMeta(dir, func(m *session.Meta) { m.ExecutorSessionID = e.Text })
+		}
 	case extagent.EventPlan:
 		// Plans are visible through the progress tool trace as a pseudo-tool,
 		// so the summarizer can say where in its plan the agent is.
