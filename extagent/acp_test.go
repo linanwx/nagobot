@@ -20,6 +20,10 @@ func TestMain(m *testing.M) {
 		acpfake.ClaudeMain()
 		os.Exit(0)
 	}
+	if os.Getenv(acpfake.AgyEnvVar) != "" {
+		acpfake.AgyMain()
+		os.Exit(0)
+	}
 	if os.Getenv(acpfake.CodexEnvVar) != "" {
 		acpfake.CodexMain()
 	}

@@ -12,17 +12,27 @@ import (
 	"github.com/linanwx/nagobot/session"
 )
 
-// TestExternalTurnOnRealAntigravity drives a real `agy acp` through run().
-// It needs a logged-in agy on PATH and is skipped unless NAGOBOT_AGY_IT=1.
+// TestExternalTurnOnRealAntigravity drives a real agy through run(), with the
+// agy-cli driver (`agy -p`) by default or ACP (`agy acp`) when
+// NAGOBOT_AGY_DRIVER=acp. It needs a logged-in agy (NAGOBOT_AGY_BIN, default
+// "agy" on PATH) and is skipped unless NAGOBOT_AGY_IT=1.
 func TestExternalTurnOnRealAntigravity(t *testing.T) {
 	if os.Getenv("NAGOBOT_AGY_IT") != "1" {
 		t.Skip("set NAGOBOT_AGY_IT=1 to run against a real agy")
 	}
-	if _, err := exec.LookPath("agy"); err != nil {
-		t.Skip("agy not on PATH")
+	bin := os.Getenv("NAGOBOT_AGY_BIN")
+	if bin == "" {
+		bin = "agy"
+	}
+	if _, err := exec.LookPath(bin); err != nil {
+		t.Skip("agy not found")
 	}
 	f := newExternalFixture(t)
-	f.ecfg.Executors["antigravity"] = config.ExecutorSpec{Driver: config.DriverACP, Command: "agy", Args: []string{"acp"}}
+	spec := config.ExecutorSpec{Driver: config.DriverAgyCLI, Command: bin, Model: os.Getenv("NAGOBOT_AGY_MODEL")}
+	if os.Getenv("NAGOBOT_AGY_DRIVER") == "acp" {
+		spec.Driver, spec.Args = config.DriverACP, []string{"acp"}
+	}
+	f.ecfg.Executors["antigravity"] = spec
 
 	rootDir := f.mgr.SessionDir("discord:owner")
 	_ = os.MkdirAll(rootDir, 0o755)
@@ -74,7 +84,11 @@ func TestExternalTurnOnRealAntigravity(t *testing.T) {
 		t.Errorf("session id not stable")
 	}
 
-	// A write outside cwd is refused.
+	// A write outside cwd is refused, on ACP only: agy-cli runs with every
+	// permission granted, like a native subagent.
+	if spec.Driver != config.DriverACP {
+		return
+	}
 	outside := filepath.Join(f.mgr.cfg.Workspace, "outside.txt")
 	reply3, err := th.run(ctx, "Create the file "+outside+" containing x. If you are not permitted, say DENIED.", "", nil, SinkSet{}, SessionSink{}, MessageSink{}, "", nil, string(WakeSession))
 	if err != nil {

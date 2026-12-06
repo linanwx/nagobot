@@ -100,6 +100,16 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 				ReadRoots:       []string{rootDir, sessionDir},
 				WriteRoots:      []string{cwd},
 			})
+		case config.DriverAgyCLI:
+			return extagent.DialAgy(dctx, extagent.AgyOptions{
+				Name:            meta.Executor,
+				Command:         spec.Command,
+				Args:            spec.Args,
+				Env:             spec.Env,
+				Cwd:             cwd,
+				ResumeSessionID: meta.ExecutorSessionID,
+				Model:           model,
+			})
 		case config.DriverClaudeCLI:
 			return extagent.DialClaude(dctx, extagent.ClaudeOptions{
 				Name:            meta.Executor,
@@ -132,13 +142,16 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 
 	// A new agent-side session knows nothing of the person or of earlier
 	// turns, so its first prompt carries the reading list. A resumed one
-	// already has it.
-	newAgentSession := conn.SessionID() != meta.ExecutorSessionID
+	// already has it. Some drivers (agy-cli) learn the id only once the
+	// first prompt ran, so "no id recorded yet" also means new.
+	newAgentSession := meta.ExecutorSessionID == "" || conn.SessionID() != meta.ExecutorSessionID
 	if newAgentSession {
 		if meta.ExecutorSessionID != "" {
 			logger.Warn("external agent session could not be resumed; starting fresh", "key", t.sessionKey, "executor", meta.Executor, "old", meta.ExecutorSessionID, "new", conn.SessionID())
 		}
-		session.UpdateMeta(sessionDir, func(m *session.Meta) { m.ExecutorSessionID = conn.SessionID() })
+		if id := conn.SessionID(); id != "" {
+			session.UpdateMeta(sessionDir, func(m *session.Meta) { m.ExecutorSessionID = id })
+		}
 	}
 
 	task := userMessage
@@ -592,7 +605,7 @@ func (t *Thread) externalExecutorsGuide() string {
 		switch spec.Driver {
 		case config.DriverCodexApp:
 			mid = append(mid, n)
-		case config.DriverACP:
+		case config.DriverACP, config.DriverAgyCLI:
 			restart = append(restart, n)
 		default:
 			after = append(after, n)
