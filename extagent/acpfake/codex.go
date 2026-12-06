@@ -28,6 +28,8 @@ type codexFake struct {
 	nextReq     int
 	waiting     map[string]chan json.RawMessage
 	interrupt   chan struct{}
+	steer       chan string
+	curTurn     string
 	sawVersion  bool
 	initialized bool
 }
@@ -155,6 +157,24 @@ func (f *codexFake) handle(id json.RawMessage, method string, params json.RawMes
 			f.turns = 0
 		}
 		f.respond(id, map[string]any{"thread": map[string]any{"id": f.thread}, "model": f.model})
+	case "turn/steer":
+		f.mu.Lock()
+		ch, cur := f.steer, f.curTurn
+		f.mu.Unlock()
+		var sp struct {
+			ExpectedTurnID string `json:"expectedTurnId"`
+		}
+		_ = json.Unmarshal(params, &sp)
+		if ch == nil || sp.ExpectedTurnID != cur {
+			f.fail(id, "no active turn matching "+sp.ExpectedTurnID)
+			return
+		}
+		text := ""
+		if len(p.Input) > 0 {
+			text = p.Input[0].Text
+		}
+		ch <- text
+		f.respond(id, map[string]any{"turnId": cur})
 	case "turn/interrupt":
 		f.mu.Lock()
 		ch := f.interrupt
@@ -182,6 +202,9 @@ func (f *codexFake) handle(id json.RawMessage, method string, params json.RawMes
 			_ = os.WriteFile(f.statePath(f.thread), []byte(fmt.Sprint(f.turns)), 0o644)
 		}
 		turnID := fmt.Sprintf("turn-%d", f.turns)
+		f.mu.Lock()
+		f.curTurn = turnID
+		f.mu.Unlock()
 		f.respond(id, map[string]any{"turn": map[string]any{"id": turnID, "status": "inProgress", "items": []any{}}})
 		go f.runTurn(turnID, text, f.thread, f.turns)
 	default:
@@ -207,14 +230,19 @@ func (f *codexFake) runTurn(turnID, text, th string, k int) {
 	switch {
 	case strings.Contains(text, "SLOW"):
 		ch := make(chan struct{})
+		steer := make(chan string, 1)
 		f.mu.Lock()
-		f.interrupt = ch
+		f.interrupt, f.steer = ch, steer
 		f.mu.Unlock()
 		n("item/started", map[string]any{"item": map[string]any{"type": "agentMessage", "id": "m1", "text": ""}})
 		for i := 0; ; i++ {
 			select {
 			case <-ch:
 				done("interrupted", "")
+				return
+			case st := <-steer:
+				n("item/completed", map[string]any{"item": map[string]any{"type": "agentMessage", "id": "m1", "text": "steered: " + st}})
+				done("completed", "")
 				return
 			case <-time.After(20 * time.Millisecond):
 				n("item/agentMessage/delta", map[string]any{"itemId": "m1", "delta": fmt.Sprint(i, " ")})

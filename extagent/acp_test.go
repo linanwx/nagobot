@@ -209,3 +209,35 @@ func TestPoolReusesAndBounds(t *testing.T) {
 	}
 	p.CloseAll()
 }
+
+// ACP cannot add input to a running prompt, so a steer cancels the current
+// step and continues the session with the correction as the next prompt.
+func TestACPSteerCancelsAndContinues(t *testing.T) {
+	opts := fakeOpts(t)
+	log := filepath.Join(opts.Cwd, "log.jsonl")
+	opts.Env[acpfake.LogEnvVar] = log
+	c, err := DialACP(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Steer(context.Background(), "x"); err != ErrNoActiveTurn {
+		t.Fatalf("steer with no prompt: %v", err)
+	}
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		if err := c.Steer(context.Background(), "steer: say hi"); err != nil {
+			t.Error(err)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := c.Prompt(ctx, "SLOW", nil)
+	if err != nil || res.StopReason != "end_turn" || !strings.HasSuffix(res.Text, "echo: steer: say hi") {
+		t.Fatalf("steer: %+v, %v", res, err)
+	}
+	data, _ := os.ReadFile(log)
+	if n := strings.Count(string(data), "\n"); n != 2 {
+		t.Fatalf("want 2 prompts in the same session, log:\n%s", data)
+	}
+}

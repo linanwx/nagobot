@@ -50,3 +50,5 @@ A steer reaches a running child only at its next tool call; one sent while it wr
 - (1) it is waiting on helpers it dispatched itself: keep waiting, with `dispatch({})` or a short progress note to your human;
 - (2) it did the job badly, incompletely, or failed: wake it again with the SAME `task_id` and say exactly what to fix;
 - (3) the result is complete and usable: act on it — answer your human in plain text, or move to the next step.
+
+{{EXTERNAL_EXECUTORS}}

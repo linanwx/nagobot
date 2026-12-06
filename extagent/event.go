@@ -5,7 +5,10 @@
 // web stream and session file.
 package extagent
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // EventKind classifies an Event.
 type EventKind string
@@ -81,3 +84,13 @@ type Conn interface {
 	// Close terminates the agent process.
 	Close() error
 }
+
+// Steerer is implemented by connections that can take more input while a
+// prompt is running. Steer returns once the input is handed to the agent;
+// the running Prompt call still returns the turn's single Result.
+type Steerer interface {
+	Steer(ctx context.Context, text string) error
+}
+
+// ErrNoActiveTurn is returned by Steer when no prompt is running.
+var ErrNoActiveTurn = errors.New("no prompt is running")

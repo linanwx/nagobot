@@ -56,6 +56,11 @@ type ACPConn struct {
 	sessionID string
 	resumed   bool
 	loadable  bool
+
+	// steerMu guards the steering state of the prompt in flight.
+	steerMu   sync.Mutex
+	prompting bool
+	steers    []string // input waiting for the cancelled step to stop
 }
 
 // DialACP starts the agent process, initializes the protocol, and opens (or
@@ -151,12 +156,73 @@ func (c *ACPConn) Prompt(ctx context.Context, text string, h Handler) (Result, e
 	c.handler = h
 	c.textBuf.Reset()
 	c.handlerMu.Unlock()
+	c.steerMu.Lock()
+	c.prompting, c.steers = true, nil
+	c.steerMu.Unlock()
 	defer func() {
 		c.handlerMu.Lock()
 		c.handler = nil
 		c.handlerMu.Unlock()
+		c.steerMu.Lock()
+		c.prompting, c.steers = false, nil
+		c.steerMu.Unlock()
 	}()
 
+	var total Usage
+	for {
+		res, err := c.promptOnce(ctx, text)
+		total = addUsage(total, res.Usage)
+		res.Usage = total
+		if err != nil || ctx.Err() != nil {
+			return res, err
+		}
+		// Input steered in during this step (we cancelled it for that, or it
+		// arrived as the step ended) continues the same session as the next
+		// prompt: the agent keeps its history, so nothing is redone. Closing
+		// the window under the lock makes a later Steer fail instead of
+		// being lost.
+		c.steerMu.Lock()
+		next := strings.Join(c.steers, "\n\n")
+		c.steers = nil
+		if next == "" {
+			c.prompting = false
+		}
+		c.steerMu.Unlock()
+		if next == "" {
+			return res, nil
+		}
+		c.emit(Event{Kind: EventText, Text: "\n\n"})
+		text = next
+	}
+}
+
+// Steer implements Steerer. ACP has no way to add input to a running prompt,
+// so the current step is cancelled (agy stops in ~10ms) and the input is
+// sent as the next prompt of the same session.
+func (c *ACPConn) Steer(_ context.Context, text string) error {
+	c.steerMu.Lock()
+	defer c.steerMu.Unlock()
+	if !c.prompting {
+		return ErrNoActiveTurn
+	}
+	c.steers = append(c.steers, text)
+	if len(c.steers) == 1 {
+		return c.peer.notify("session/cancel", map[string]any{"sessionId": c.sessionID})
+	}
+	return nil
+}
+
+func addUsage(a, b Usage) Usage {
+	return Usage{
+		InputTokens:      a.InputTokens + b.InputTokens,
+		OutputTokens:     a.OutputTokens + b.OutputTokens,
+		CachedReadTokens: a.CachedReadTokens + b.CachedReadTokens,
+		ThoughtTokens:    a.ThoughtTokens + b.ThoughtTokens,
+		TotalTokens:      a.TotalTokens + b.TotalTokens,
+	}
+}
+
+func (c *ACPConn) promptOnce(ctx context.Context, text string) (Result, error) {
 	id, ch := c.peer.send("session/prompt", map[string]any{
 		"sessionId": c.sessionID,
 		"prompt":    []any{map[string]any{"type": "text", "text": text}},

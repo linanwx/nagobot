@@ -233,6 +233,26 @@ func (c *CodexConn) Prompt(ctx context.Context, text string, h Handler) (Result,
 	}
 }
 
+// Steer implements Steerer with turn/steer, which adds input to the running
+// turn; Codex reads it at its next step without stopping the current one.
+func (c *CodexConn) Steer(ctx context.Context, text string) error {
+	c.mu.Lock()
+	t := c.turn
+	id := ""
+	if t != nil && !t.ended {
+		id = t.id
+	}
+	c.mu.Unlock()
+	if id == "" {
+		return ErrNoActiveTurn
+	}
+	return c.peer.call(ctx, "turn/steer", map[string]any{
+		"threadId":       c.threadID,
+		"input":          []any{map[string]any{"type": "text", "text": text}},
+		"expectedTurnId": id,
+	}, nil)
+}
+
 // lastCodexUsage returns the cumulative usage the previous turn ended with.
 // Called with c.mu held.
 func lastCodexUsage(c *CodexConn) *codexUsage {

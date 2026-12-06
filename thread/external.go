@@ -60,7 +60,7 @@ func externalScratchDir(sessionDir string) string {
 }
 
 // runExternal runs one turn of a session bound to an external executor.
-func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage string, metrics *ExecMetrics, sink SinkSet, wakeSource string, persistMsg func(provider.Message)) (string, provider.Usage, error) {
+func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage string, metrics *ExecMetrics, sink SinkSet, wakeSource string, persistMsg func(provider.Message), injectFn func() []provider.Message) (string, provider.Usage, error) {
 	ecfg := t.executorsConfig()
 	spec, ok := ecfg.Spec(meta.Executor)
 	if !ok {
@@ -161,7 +161,18 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	obs := newExternalObserver(t, metrics, sink, richStream, msgID)
 	metrics.StartIteration()
 	metrics.BeginLLMCall(time.Now())
+	stopSteer := t.steerExternal(turnCtx, conn, injectFn, sink, persistMsg)
 	res, perr := conn.Prompt(turnCtx, prompt, obs.handle)
+	if left := stopSteer(); len(left) > 0 && perr == nil && turnCtx.Err() == nil {
+		// Steers that raced the end of the turn were already persisted, so
+		// the agent must still see them: one more prompt in the same turn.
+		more, err := conn.Prompt(turnCtx, strings.Join(left, "\n\n"), obs.handle)
+		more.Usage = addExternalUsage(res.Usage, more.Usage)
+		if strings.TrimSpace(more.Text) == "" {
+			more.Text = res.Text
+		}
+		res, perr = more, err
+	}
 	metrics.EndLLMCall()
 	// Some drivers learn the agent's session id only once it ran.
 	if id := conn.SessionID(); id != "" && id != session.ReadMeta(sessionDir).ExecutorSessionID {
@@ -211,6 +222,76 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 	t.emitStreamMessage(sink, m)
 	t.deliverExternalReply(ctx, sink, reply)
 	return reply, usage, nil
+}
+
+// externalSteerPoll is how often a running external turn checks its inbox
+// for messages that should join it.
+const externalSteerPoll = 300 * time.Millisecond
+
+// steerExternal forwards messages that would join a running native turn
+// (injectFn decides, exactly as for native) to an agent that can take input
+// mid-turn. Agents that cannot are not polled, so their messages stay queued
+// for the next turn. The returned stop function ends polling and returns
+// the bodies whose Steer failed because the turn was already ending.
+func (t *Thread) steerExternal(ctx context.Context, conn extagent.Conn, injectFn func() []provider.Message, sink SinkSet, persistMsg func(provider.Message)) func() []string {
+	steerer, ok := conn.(extagent.Steerer)
+	if !ok || injectFn == nil {
+		return func() []string { return nil }
+	}
+	done := make(chan struct{})
+	var mu sync.Mutex
+	var left []string
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		tick := time.NewTicker(externalSteerPoll)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			for _, m := range injectFn() {
+				if persistMsg != nil {
+					persistMsg(m)
+				}
+				t.emitStreamMessage(sink, m)
+				body := m.Content
+				if _, b, ok := SplitFrontmatter(body); ok {
+					body = strings.TrimSpace(b)
+				}
+				if err := steerer.Steer(ctx, body); err != nil {
+					logger.Info("external steer arrived as the turn ended; sending it next", "key", t.sessionKey, "err", err)
+					mu.Lock()
+					left = append(left, body)
+					mu.Unlock()
+				} else {
+					logger.Info("external steer delivered", "key", t.sessionKey)
+				}
+			}
+		}
+	}()
+	return func() []string {
+		close(done)
+		wg.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		return left
+	}
+}
+
+func addExternalUsage(a, b extagent.Usage) extagent.Usage {
+	return extagent.Usage{
+		InputTokens:      a.InputTokens + b.InputTokens,
+		OutputTokens:     a.OutputTokens + b.OutputTokens,
+		CachedReadTokens: a.CachedReadTokens + b.CachedReadTokens,
+		ThoughtTokens:    a.ThoughtTokens + b.ThoughtTokens,
+		TotalTokens:      a.TotalTokens + b.TotalTokens,
+	}
 }
 
 // persistExternalPartial keeps whatever the agent said before a failed or
@@ -496,6 +577,40 @@ func (t *Thread) sessionFilePathFor(key string) (string, bool) {
 	return cfg.Sessions.PathForKey(key), true
 }
 
+// externalExecutorsGuide renders the dispatch section's external-executor
+// guidance for this session, or "" where no executor may be used, so group
+// chats and other agents pay nothing for it.
+func (t *Thread) externalExecutorsGuide() string {
+	names, _ := t.AvailableExecutors()
+	if len(names) == 0 {
+		return ""
+	}
+	ecfg := t.executorsConfig()
+	var mid, restart, after []string
+	for _, n := range names {
+		spec, _ := ecfg.Spec(n)
+		switch spec.Driver {
+		case config.DriverCodexApp:
+			mid = append(mid, n)
+		case config.DriverACP:
+			restart = append(restart, n)
+		default:
+			after = append(after, n)
+		}
+	}
+	var parts []string
+	if len(mid) > 0 {
+		parts = append(parts, strings.Join(mid, ", ")+" takes it mid-turn")
+	}
+	if len(restart) > 0 {
+		parts = append(parts, strings.Join(restart, ", ")+" stops its current step and continues with your correction")
+	}
+	if len(after) > 0 {
+		parts = append(parts, strings.Join(after, ", ")+" receives it after turn_ended")
+	}
+	return strings.TrimSpace(promptExternalGuide.Render(prompts.Vars{"STEERING": strings.Join(parts, "; ") + "."}))
+}
+
 // AvailableExecutors implements tools.DispatchHost.
 func (t *Thread) AvailableExecutors() ([]string, string) {
 	ecfg := t.executorsConfig()
@@ -510,7 +625,7 @@ func (t *Thread) AvailableExecutors() ([]string, string) {
 // keeps the parts of a native turn that other components rely on (the
 // write-ahead of the user message, ExecMetrics for the progress scanner, the
 // current-sink bookkeeping, the turn record) and hands the rest to the agent.
-func (t *Thread) runExternalTurn(ctx context.Context, meta session.Meta, userMessage, userMessageID string, sink SinkSet, callerSink SessionSink, callerKey, wakeSource string) (string, error) {
+func (t *Thread) runExternalTurn(ctx context.Context, meta session.Meta, userMessage, userMessageID string, sink SinkSet, callerSink SessionSink, callerKey, wakeSource string, injectFn func() []provider.Message) (string, error) {
 	cfg := t.cfg()
 
 	var persistMsg func(m provider.Message)
@@ -553,7 +668,7 @@ func (t *Thread) runExternalTurn(ctx context.Context, meta session.Meta, userMes
 	}()
 	t.resetHaltLoop()
 
-	response, usage, err := t.runExternal(ctx, meta, userMessage, metrics, sink, wakeSource, persistMsg)
+	response, usage, err := t.runExternal(ctx, meta, userMessage, metrics, sink, wakeSource, persistMsg, injectFn)
 
 	agentName := ""
 	t.mu.Lock()
