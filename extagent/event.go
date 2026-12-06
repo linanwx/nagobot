@@ -19,6 +19,7 @@ const (
 	EventToolCall   EventKind = "tool_call"   // a tool call started
 	EventToolUpdate EventKind = "tool_update" // a tool call changed status / produced output
 	EventPlan       EventKind = "plan"        // the agent's plan was (re)published
+	EventSession    EventKind = "session"     // the agent's session id became known mid-run (Text is the id)
 )
 
 // Event is one thing the agent did during a prompt.
