@@ -54,8 +54,8 @@ func TestAgyPromptMapsStreamJSONAndResumes(t *testing.T) {
 			t.Fatalf("events = %v", got)
 		}
 	}
-	if rec.events[2].ToolKind != "read" || !strings.Contains(rec.events[2].Input, "hello.txt") {
-		t.Fatalf("tool call = %+v", rec.events[2])
+	if rec.events[3].ToolKind != "read" || !strings.Contains(rec.events[3].Input, "hello.txt") {
+		t.Fatalf("tool call = %+v", rec.events[3])
 	}
 	id := c.SessionID()
 	if !strings.HasPrefix(id, "conv-") {
