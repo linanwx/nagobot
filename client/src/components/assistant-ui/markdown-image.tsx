@@ -36,8 +36,8 @@ export function mediaSrc(raw: string): string {
  *
  * react-markdown's default urlTransform runs every href/src through
  * micromark's sanitizeUri, which percent-encodes non-ASCII and spaces:
- * `media/达威.pdf` reaches us as `media/%E8%BE%BE%E5%A8%81.pdf`. Encoding that
- * again would make the server look for a file literally named `%E8…`, so a
+ * `media/报告.pdf` reaches us as `media/%E6%8A%A5%E5%91%8A.pdf`. Encoding that
+ * again would make the server look for a file literally named `%E6…`, so a
  * CJK file name could never resolve. The skills tell the model never to
  * URL-encode a path, so decoding is safe; a malformed sequence is left as is.
  */

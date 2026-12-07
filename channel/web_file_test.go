@@ -17,11 +17,11 @@ func getFile(ch *WebChannel, raw string) *httptest.ResponseRecorder {
 	return rw
 }
 
-// The production case: a cron turn in a WeCom session linked a deliverable
-// under its own session directory with a workspace-relative, CJK-named path.
+// A deliverable under a session directory, linked with a workspace-relative,
+// CJK-named path.
 func TestHandleFile_ServesSessionDeliverable(t *testing.T) {
-	ch := newTestWebChannelWithSession(t, "wecom:PengJingYuan")
-	rel := filepath.Join("sessions", "wecom", "PengJingYuan", "deliverables", "达威_面料画册_版式样例.pdf")
+	ch := newTestWebChannelWithSession(t, "wecom:alice")
+	rel := filepath.Join("sessions", "wecom", "alice", "deliverables", "季度报告_样例.pdf")
 	abs := filepath.Join(ch.workspace, rel)
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		t.Fatal(err)
