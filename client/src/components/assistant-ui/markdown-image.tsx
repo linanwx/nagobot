@@ -28,7 +28,25 @@ export function mediaSrc(raw: string): string {
   if (!src) return "";
   if (PASSTHROUGH.test(src)) return src;
   if (src.startsWith("/api/media")) return src;
-  return `/api/media?path=${encodeURIComponent(src)}`;
+  return `/api/media?path=${encodeURIComponent(undoMarkdownEncoding(src))}`;
+}
+
+/**
+ * undoMarkdownEncoding recovers the path the model actually wrote.
+ *
+ * react-markdown's default urlTransform runs every href/src through
+ * micromark's sanitizeUri, which percent-encodes non-ASCII and spaces:
+ * `media/达威.pdf` reaches us as `media/%E8%BE%BE%E5%A8%81.pdf`. Encoding that
+ * again would make the server look for a file literally named `%E8…`, so a
+ * CJK file name could never resolve. The skills tell the model never to
+ * URL-encode a path, so decoding is safe; a malformed sequence is left as is.
+ */
+export function undoMarkdownEncoding(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
 
 type Props = ComponentPropsWithoutRef<"img">;

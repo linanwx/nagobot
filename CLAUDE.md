@@ -155,6 +155,14 @@ The load-bearing decision is **where the path is resolved**: entirely on the ser
 
 `img` is wired into all three renderer maps — `defaultComponents` (assistant), `userMarkdownComponents` and `eventMarkdownComponents` (both in `thread.tsx`). Missing any one of them leaves a class of message rendering raw broken images.
 
+### Doc links on web (`channel/web_file.go`, `client/src/components/assistant-ui/markdown-link.tsx`)
+
+The `send-docs` counterpart of inline images. `[label](path)` uploads a native attachment on WeCom/Discord, but web rendered the link as a bare relative href (`sessions/wecom/…/x.pdf`), which resolved against the site origin, fell through to the SPA file server and 404'd. Seen live on 达小威: a cron turn in a WeCom session delivered a PDF to the user on WeCom while the same message in the web console linked nowhere.
+
+- `MarkdownLink` is the `a` renderer of every markdown map (assistant, user bubbles, event cards, pins). Any href without a scheme, anchor, query or `/api/` prefix goes to `GET /api/file?path=<raw>` verbatim, the same no-interpretation rule as `mediaSrc`.
+- **react-markdown percent-encodes hrefs and srcs** (micromark `sanitizeUri`), so `达威.pdf` reaches the component as `%E8%BE%BE…`. Both `fileHref` and `mediaSrc` decode once (`undoMarkdownEncoding`) before re-encoding into the query; without it every CJK file name, image or doc, was looked up literally as `%E8…`.
+- `resolveWorkspaceFile` resolves like `dispatchDocRefs` (absolute stays, relative joins the workspace), so the attachment and the web link are the same file. The boundary is the whole workspace, not `media/`, because deliverables live in session dirs; every web viewer can already read every session. `system/` (auth state, cron store) is refused. Symlinks are evaluated on both sides; refusals are 403; active content is served as `text/plain` with `nosniff`; `Content-Disposition: inline` with an RFC 5987 filename, `Cache-Control: private, no-cache` since deliverables get regenerated under the same name.
+
 ### The web message list has one author: the server (`thread/run.go`, `channel/web.go`, `client/src/hooks/use-nagobot-chat.ts`)
 
 Which messages exist in a web session, and in what order, is decided **only** by `session.jsonl` and announced over the WS stream. The client renders that list; it never invents an entry, never guesses a position, and never re-keys one.
