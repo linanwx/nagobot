@@ -85,7 +85,8 @@ The line above is shown to the user as plain text — no upload.
 | WeCom | supported (≤20 MB; uploaded via aibot media flow as `msgtype=file`) |
 | Telegram | not yet |
 | Feishu | not yet |
-| Web / CLI / Socket | not yet |
+| Web | supported (the link stays clickable and opens/downloads the file; files under `system/` are refused) |
+| CLI / Socket | not yet |
 
 On unsupported channels the Markdown link remains in the message and renders normally (a link to a path the user can't reach). **No upload happens.** Don't reference doc syntax when the user is on a channel that does not support doc send.
 
