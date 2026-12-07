@@ -7,6 +7,7 @@ import {
 } from "@/components/assistant-ui/attachment";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/follow-up-suggestions";
 import { MarkdownImage } from "@/components/assistant-ui/markdown-image";
+import { MarkdownLink } from "@/components/assistant-ui/markdown-link";
 import {
   ComposerQueueBar,
   useComposerDelivery,
@@ -377,14 +378,7 @@ const eventMarkdownComponents: Components = {
       {...p}
     />
   ),
-  a: (p) => (
-    <a
-      className="underline underline-offset-2"
-      target="_blank"
-      rel="noreferrer"
-      {...p}
-    />
-  ),
+  a: (p) => <MarkdownLink className="underline underline-offset-2" {...p} />,
   code: (p) => (
     <code className="bg-muted rounded px-1 font-mono text-[11px]" {...p} />
   ),
@@ -429,14 +423,7 @@ const userMarkdownComponents: Components = {
       {...p}
     />
   ),
-  a: (p) => (
-    <a
-      className="underline underline-offset-2"
-      target="_blank"
-      rel="noreferrer"
-      {...p}
-    />
-  ),
+  a: (p) => <MarkdownLink className="underline underline-offset-2" {...p} />,
   code: (p) => (
     <code className="bg-current/15 rounded px-1 py-px font-mono text-[0.9em]" {...p} />
   ),

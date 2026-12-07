@@ -299,6 +299,7 @@ func (w *WebChannel) Start(ctx context.Context) error {
 	mux.Handle("/api/heartbeat/", w.protected(w.handleHeartbeat))
 	mux.Handle("/api/media/", w.protected(w.handleMedia))
 	mux.Handle("/api/media", w.protected(w.handleMediaUpload))
+	mux.Handle("/api/file", w.protected(w.handleFile))
 	mux.Handle("/api/push/vapid-key", w.protected(w.handlePushKey))
 	mux.Handle("/api/push/subscribe", w.protected(w.handlePushSubscribe))
 	mux.Handle("/api/push/unsubscribe", w.protected(w.handlePushUnsubscribe))
