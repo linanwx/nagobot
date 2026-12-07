@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { MarkdownImage } from "@/components/assistant-ui/markdown-image";
+import { MarkdownLink } from "@/components/assistant-ui/markdown-link";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,14 +66,7 @@ const pinMarkdownComponents: Components = {
       {...p}
     />
   ),
-  a: (p) => (
-    <a
-      className="text-primary underline underline-offset-2"
-      target="_blank"
-      rel="noreferrer"
-      {...p}
-    />
-  ),
+  a: (p) => <MarkdownLink className="text-primary underline underline-offset-2" {...p} />,
   code: (p) => (
     <code className="bg-muted rounded px-1 py-px font-mono text-[0.9em]" {...p} />
   ),
