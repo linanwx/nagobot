@@ -281,9 +281,12 @@ def openai_oauth():
     r = requests.get("https://api.openai.com/v1/models", headers={"Authorization": "Bearer " + access}, timeout=60)
     out["models_status"] = r.status_code
     if r.status_code == 200:
-        out["models"] = {m.get("id"): m.get("supported_reasoning_levels") or m.get("reasoning_levels")
-                         for m in r.json().get("data", [])}
-        out["raw_6_3"] = [m for m in r.json().get("data", []) if "6.3" in (m.get("id") or "")]
+        # The subscription catalog lists under "models" with a "slug" per
+        # entry, not the API-key shape ("data" / "id").
+        body = r.json()
+        entries = body.get("models") or body.get("data") or []
+        out["models"] = {(m.get("slug") or m.get("id")): m.get("supported_reasoning_levels")
+                         for m in entries}
     else:
         out["error"] = mask(r.text)
     return out
