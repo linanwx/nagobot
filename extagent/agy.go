@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -112,6 +113,38 @@ func (c *AgyConn) args(conversationID, text string) []string {
 	return append(a, c.opts.Args...)
 }
 
+// agyArgMaxBytes is the largest prompt passed inline as `-p=<text>`. Linux
+// refuses any single argv string over MAX_ARG_STRLEN (128 KiB) with E2BIG
+// ("argument list too long") before agy even starts, and the first prompt of a
+// new agent session carries the agent's whole native system prompt. Seen on a
+// deployment: every first run of a search child on agy failed in ~2ms.
+const agyArgMaxBytes = 100 * 1024
+
+// agyPromptHint is what agy receives in place of a prompt too large for argv.
+const agyPromptHint = "The file %s holds your full instructions for this turn. Read the whole file with your file-reading tool before doing anything else, then follow it exactly as if its text had been this message."
+
+// agyPromptArg returns the text to pass as -p. A prompt over agyArgMaxBytes is
+// written to a private temp file and agy is told to read it; cleanup removes
+// the file once the run is over (agy has read it by then, or the run failed).
+// agy-cli has no stdin prompt input to fall back on.
+func agyPromptArg(text string) (string, func(), error) {
+	if len(text) <= agyArgMaxBytes {
+		return text, func() {}, nil
+	}
+	f, err := os.CreateTemp("", "nagobot-agy-prompt-*.md")
+	if err != nil {
+		return "", nil, fmt.Errorf("prompt file: %w", err)
+	}
+	name := f.Name()
+	_, werr := f.WriteString(text)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(name)
+		return "", nil, fmt.Errorf("prompt file: %v", errors.Join(werr, cerr))
+	}
+	return fmt.Sprintf(agyPromptHint, name), func() { _ = os.Remove(name) }, nil
+}
+
 // Prompt implements Conn. A Steer during the run interrupts it and the
 // correction runs next in the same conversation, all inside this call.
 func (c *AgyConn) Prompt(ctx context.Context, text string, h Handler) (Result, error) {
@@ -184,7 +217,12 @@ func (c *AgyConn) runOnce(ctx context.Context, text string, h Handler) (Result, 
 	c.mu.Lock()
 	id := c.conversationID
 	c.mu.Unlock()
-	cmd := exec.Command(c.opts.Command, c.args(id, text)...)
+	argText, cleanup, err := agyPromptArg(text)
+	if err != nil {
+		return Result{}, false, fmt.Errorf("agy %s: %w", c.opts.Name, err)
+	}
+	defer cleanup()
+	cmd := exec.Command(c.opts.Command, c.args(id, argText)...)
 	cmd.Dir = c.opts.Cwd
 	cmd.Env = os.Environ()
 	for k, v := range c.opts.Env {
