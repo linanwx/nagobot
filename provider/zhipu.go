@@ -22,6 +22,7 @@ const (
 const (
 	glm53Model      = "glm-5.3"
 	glm53FlashModel = "glm-5.3-flash"
+	glm54Model      = "glm-5.4"
 	glm53Window     = 1000000
 )
 
@@ -55,14 +56,17 @@ func zhipuWithEffortVariants(models []string, base ...string) []string {
 	return models
 }
 
-// glm-5.3 is text-only; glm-5.3-flash is natively multimodal (image / video /
-// file) and is the only GLM registered as vision-capable. Video and file input
-// have no marker in this codebase, so only images actually reach it — the
-// registration claims exactly what the media pipeline can deliver.
+// glm-5.3 is text-only; glm-5.3-flash and glm-5.4 are natively multimodal
+// (image / video / file) and are the GLMs registered as vision-capable. Video
+// and file input have no marker in this codebase, so only images actually
+// reach them — the registration claims exactly what the media pipeline can
+// deliver. glm-5.4 (2026-11-23) has the same 1M window, the same three-tier
+// enum and the same max default as 5.3, at glm-5.3's price.
 func init() {
-	base := []string{glm53Model, glm53FlashModel}
+	base := []string{glm53Model, glm53FlashModel, glm54Model}
 	models := zhipuWithEffortVariants(slices.Clone(base), base...)
-	vision := zhipuWithEffortVariants([]string{glm53FlashModel}, glm53FlashModel)
+	visionBase := []string{glm53FlashModel, glm54Model}
+	vision := zhipuWithEffortVariants(slices.Clone(visionBase), visionBase...)
 	windows := map[string]int{}
 	for _, m := range models {
 		windows[m] = glm53Window
@@ -118,7 +122,7 @@ func zhipuThinkingEnabled(modelType string) bool {
 	// both.
 	base, _ := parseModelEffort(strings.TrimSpace(modelType))
 	switch base {
-	case glm53Model, glm53FlashModel:
+	case glm53Model, glm53FlashModel, glm54Model:
 		return true
 	}
 	return false

@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-func TestStepFreeRouteOutputLimitAndImages(t *testing.T) {
+func TestStepOutputLimitAndImages(t *testing.T) {
 	for _, test := range []struct{ requested, want int }{
 		{0, 65536}, {2048, 2048}, {65536, 65536}, {128000, 65536},
 	} {
-		wire, err := chatRequest(Request{Model: "step-5-preview-free", MaxTokens: test.requested,
+		wire, err := chatRequest(Request{Model: "step-5", MaxTokens: test.requested,
 			Messages: []Message{{Role: "user", Content: "inspect", Images: []Image{{MIMEType: "image/png", Data: "eA=="}}}}})
 		if err != nil {
 			t.Fatal(err)
@@ -22,8 +22,8 @@ func TestStepFreeRouteOutputLimitAndImages(t *testing.T) {
 		if err := json.Unmarshal(payload, &body); err != nil {
 			t.Fatal(err)
 		}
-		if body["model"] != "step-5-preview-free" || body["max_tokens"] != float64(test.want) {
-			t.Fatalf("free route identity/limit changed: %s", payload)
+		if body["model"] != "step-5" || body["max_tokens"] != float64(test.want) {
+			t.Fatalf("Step identity/limit changed: %s", payload)
 		}
 		for _, field := range []string{"reasoning_effort", "temperature", "thinking"} {
 			if _, exists := body[field]; exists {
@@ -35,7 +35,7 @@ func TestStepFreeRouteOutputLimitAndImages(t *testing.T) {
 			t.Fatalf("Step image input lost: %s", payload)
 		}
 	}
-	// The free-route cap must not change existing Go models' configured output.
+	// The Step cap must not change existing Go models' configured output.
 	other, err := chatRequest(Request{Model: "glm-5.3", MaxTokens: 128000})
 	if err != nil || other.MaxTokens != 128000 {
 		t.Fatalf("Step policy leaked into GLM: %+v %v", other, err)

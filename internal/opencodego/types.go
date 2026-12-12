@@ -3,7 +3,10 @@
 // this gateway, independently of native model providers and their SDKs.
 package opencodego
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 type Request struct {
 	Model     string
@@ -49,21 +52,38 @@ var catalog = []Model{
 	{"glm-5.3", 1000000, false, []string{"low", "high", "max"}},
 	{"deepseek-v4.1-flash", 1000000, true, []string{"low", "high", "max"}},
 	{"deepseek-v4-pro", 1000000, false, []string{"high", "max"}},
+	{"glm-5.4", 1000000, true, []string{"low", "high", "max"}},
+	{"kimi-k3.1-pro", 1048576, true, []string{"low", "high", "max"}},
+	{"minimax-m4", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
+	{"minimax-m3.1-flash", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
+	{"mimo-v2.6-pro", 1048576, true, nil},
+	{"mimo-v2.6-flash", 1048576, true, nil},
 	{"claude-haiku-5-5", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
 	{"qwen3.8-flash", 1000000, true, []string{"none", "low", "medium", "xhigh"}},
-	{"step-5-preview-free", 1000000, true, []string{"low", "medium", "high"}},
-	// Tencent Hy4 flash: 1,048,576 context but 983,040 max input, so the
-	// input limit is what the compression and trim budget may use.
+	{"qwen4-max", 1000000, true, []string{"none", "low", "high", "xhigh"}},
+	{"step-5", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
+	// Tencent Hy4 and Hy4 flash: 1,048,576 context but 983,040 max input, so
+	// the input limit is what the compression and trim budget may use.
+	{"hy4", 983040, true, []string{"none", "high"}},
 	{"hy4-flash", 983040, true, []string{"none", "high"}},
 }
 
 // routeOutputLimits caps output on Go routes that accept less than the
-// configured maxTokens may ask for: the Step free route, and Hy4 flash, whose
+// configured maxTokens may ask for: Step 5 and the Hy4 models, whose
 // model-wide output limit is 65,536.
 var routeOutputLimits = map[string]int{
-	"step-5-preview-free": 65536,
-	"hy4-flash":           65536,
+	"step-5":    65536,
+	"hy4":       65536,
+	"hy4-flash": 65536,
 }
+
+// usesMessages reports whether a model is served on the gateway's Anthropic
+// Messages endpoint rather than Chat Completions.
+func usesMessages(model string) bool { return model == "claude-haiku-5-5" || isQwen(model) }
+
+// isQwen marks the Qwen models, which speak Messages with enabled/disabled
+// thinking and unsigned reasoning instead of Haiku's adaptive thinking.
+func isQwen(model string) bool { return strings.HasPrefix(model, "qwen") }
 
 func Models() []Model {
 	models := append([]Model(nil), catalog...)

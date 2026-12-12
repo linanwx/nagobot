@@ -211,6 +211,8 @@ func TestZhipuEffortTierRidesTheBracket(t *testing.T) {
 		{"glm-5.3-flash[high]", "glm-5.3-flash", "high"},
 		{"glm-5.3-flash[max]", "glm-5.3-flash", "max"},
 		{"glm-5.3[max]", "glm-5.3", "max"},
+		{"glm-5.4", "glm-5.4", nil},
+		{"glm-5.4[low]", "glm-5.4", "low"},
 		// Not in the vendor enum: fall through to the default rather than
 		// forwarding a value the endpoint answers with a 400.
 		{"glm-5.3-flash[medium]", "glm-5.3-flash", nil},
