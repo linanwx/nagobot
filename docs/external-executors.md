@@ -7,7 +7,12 @@ the operator side: getting the three CLIs installed and signed in.
 ## Container (Docker)
 
 The image ships `claude`, `codex` and `agy` with self-update off. Upgrading
-them means pulling a newer image.
+them means pulling a newer image. Their versions are pinned in the
+Dockerfile; every Monday `.github/workflows/executor-versions.yml` re-pins
+them to the latest releases (`scripts/update-executor-versions.sh`) and opens
+a PR from `bot/executor-versions`, and a scheduled session adds any model
+name changes the releases bring (this page, the `consult-another-model`
+skill) to the same PR. Merging it and cutting a normal release ships them.
 
 Only `/root/.nagobot` survives an image pull, so every login is kept there:
 
