@@ -291,6 +291,7 @@ func newOpenRouterProvider(apiKey, apiBase, modelType, modelName string, maxToke
 }
 
 func toOpenAIChatMessages(messages []Message, visionCapable, audioCapable, pdfCapable bool) ([]openai.ChatCompletionMessageParamUnion, error) {
+	messages = JoinLeadingSystemMessages(messages)
 	result := make([]openai.ChatCompletionMessageParamUnion, 0, len(messages))
 
 	// Pending media parts accumulated across consecutive tool messages. OpenAI
