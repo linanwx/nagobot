@@ -11,6 +11,7 @@ import (
 
 	"github.com/linanwx/nagobot/agent"
 	"github.com/linanwx/nagobot/config"
+	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/monitor"
 	"github.com/linanwx/nagobot/obs"
@@ -40,7 +41,8 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 	}
 
 	cfg := t.cfg()
-	promptParts := t.buildSystemPromptParts()
+	fileMode := t.fileContextMode()
+	promptParts := t.turnPrompt(fileMode)
 	systemPrompt := promptParts.Joined()
 	systemPromptTokens := 0
 	for _, m := range systemMessages(promptParts) {
@@ -58,6 +60,18 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 
 	buildCtx, buildSpan := obs.Start(ctx, "prompt.build")
 	sess := t.loadSession()
+
+	// Bound context files: list the ones the model does not hold in their
+	// current version on this turn's wake, ahead of the message itself.
+	var ctxSet *ctxfiles.Set
+	if fileMode {
+		var history []provider.Message
+		if sess != nil {
+			history = sess.Messages
+		}
+		ctxSet = t.contextFileSet(history)
+		userMessage = withContextFiles(userMessage, ctxSet.Stale())
+	}
 	messages, turnUserMessages := t.buildMessageHistory(buildCtx, promptParts, userMessage, userMessageID, media, sess)
 	buildSpan.Set(
 		obs.Len("system_prompt", systemPrompt),
@@ -116,6 +130,7 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 		SupportsAudio:         t.currentModelSupportsAudio(),
 		ImageReaderConfigured: cfg.Agents != nil && cfg.Agents.Def("imagereader") != nil,
 		AudioReaderConfigured: cfg.Agents != nil && cfg.Agents.Def("audioreader") != nil,
+		ContextFiles:          ctxSet,
 	})
 	t.resetHaltLoop()
 	t.mu.Lock()
@@ -211,17 +226,12 @@ func (t *Thread) buildSystemPromptParts() agent.Prompt {
 		return fallback
 	}
 
-	skillsSection := t.buildSkillsSection()
-	activeAgent.SetLocation(t.location())
-	activeAgent.SetSections(t.cfg().Sections)
-	activeAgent.Set("TOOLS", t.toolsForTurn().Names())
-	activeAgent.Set("SKILLS", skillsSection)
+	t.prepareAgent(activeAgent)
 	activeAgent.Set(agent.SectionUserMemory, t.buildUserSection())
 	activeAgent.Set(agent.SectionHeartbeatPrompt, t.buildHeartbeatSection())
 	activeAgent.Set(agent.SectionMemoryIndex, t.buildMemoryIndexSection())
 	activeAgent.Set(agent.SectionClarify, t.buildClarifySection())
 	activeAgent.Set(agent.SectionFileTrack, t.buildFileTrackSection())
-	activeAgent.Set(agent.VarExternalExecutors, t.externalExecutorsGuide())
 	parts := activeAgent.BuildParts()
 	if strings.TrimSpace(parts.Joined()) == "" {
 		return fallback

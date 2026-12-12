@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/prompts"
 	"github.com/linanwx/nagobot/provider"
@@ -54,6 +55,9 @@ func (t *ReadFileTool) Def() provider.ToolDef {
 			"tail": map[string]any{
 				"type": "integer",
 			},
+			"full": map[string]any{
+				"type": "boolean",
+			},
 		},
 		"required": []string{"path"},
 	}
@@ -73,6 +77,7 @@ type readFileArgs struct {
 	Offset int    `json:"offset,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
 	Tail   int    `json:"tail,omitempty"`
+	Full   bool   `json:"full,omitempty"`
 }
 
 // Run executes the tool.
@@ -86,6 +91,19 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 	var a readFileArgs
 	if errMsg := parseArgs(args, &a); errMsg != "" {
 		return errMsg
+	}
+
+	set := RuntimeContextFrom(ctx).ContextFiles
+	if ctxfiles.IsVirtual(a.Path) {
+		f, ok := set.Lookup(a.Path)
+		if !ok {
+			return toolError("read_file", fmt.Sprintf("unknown virtual file: %s (bound here: %s)", a.Path, strings.Join(virtualPaths(set), ", ")))
+		}
+		content, ok := ctxfiles.Content(f)
+		if !ok {
+			return toolError("read_file", fmt.Sprintf("virtual file is empty right now: %s", f.Path))
+		}
+		return t.readBound(set, f, a, content)
 	}
 
 	path := resolveToolPath(a.Path, t.workspace)
@@ -116,8 +134,73 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 	case FileTypeBinary:
 		return toolError("read_file", fmt.Sprintf("binary file (%s), cannot read as text: %s", mimeType, resolvedPath))
 	default:
+		if f, ok := set.Lookup(resolvedPath); ok && a.Offset <= 0 && a.Limit <= 0 && a.Tail <= 0 {
+			if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+				return t.readBound(set, f, a, string(data))
+			}
+		}
 		return t.handleText(a, path, resolvedPath)
 	}
+}
+
+// virtualPaths lists the nagobot:// files bound in set.
+func virtualPaths(set *ctxfiles.Set) []string {
+	var out []string
+	for _, p := range set.Paths() {
+		if ctxfiles.IsVirtual(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// readBound answers a whole-file read of a bound context file against the
+// version the model already holds: one line when it is current, a change
+// list when that is shorter than the file, otherwise the file itself. Only a
+// complete read records a view; a file too large for one read is returned
+// paginated like any other and stays unread.
+func (t *ReadFileTool) readBound(set *ctxfiles.Set, f ctxfiles.File, a readFileArgs, content string) string {
+	sha := ctxfiles.SHA(content)
+	view := set.View(f.Path)
+	if !a.Full && view == sha {
+		return toolResult("read_file", map[string]any{
+			"path":                   f.Path,
+			ctxfiles.FieldView:       ctxfiles.ViewUnchanged,
+			ctxfiles.FieldContentSHA: sha,
+		}, promptReadUnchanged.Text())
+	}
+	if !a.Full && view != "" {
+		if old, ok := set.Snapshot(view); ok {
+			if d, ok := ctxfiles.Diff(old, content); ok && len(d) < len(content) {
+				set.SaveSnapshot(content)
+				set.SetView(f.Path, sha)
+				return toolResult("read_file", map[string]any{
+					"path":                   f.Path,
+					ctxfiles.FieldView:       ctxfiles.ViewDiff,
+					ctxfiles.FieldBaseSHA:    view,
+					ctxfiles.FieldContentSHA: sha,
+				}, promptReadDiff.Text()+"\n\n"+d)
+			}
+		}
+	}
+	fields, body, errResult := renderTextWindow(readFileArgs{Path: a.Path}, content, f.Path)
+	if errResult != "" {
+		return errResult
+	}
+	if _, more := fields["next_offset"]; more {
+		return toolResult("read_file", fields, body)
+	}
+	if _, cut := fields["truncated"]; cut {
+		return toolResult("read_file", fields, body)
+	}
+	fields[ctxfiles.FieldView] = ctxfiles.ViewFull
+	fields[ctxfiles.FieldContentSHA] = sha
+	if f.About != "" {
+		fields[ctxfiles.FieldAbout] = f.About
+	}
+	set.SaveSnapshot(content)
+	set.SetView(f.Path, sha)
+	return toolResult("read_file", fields, body)
 }
 
 // handleImage returns image data for vision-capable models or delegation guidance.
@@ -165,6 +248,16 @@ func (t *ReadFileTool) handleText(a readFileArgs, filePath, absPath string) stri
 	if len(content) == 0 {
 		return toolError("read_file", fmt.Sprintf("file exists but is empty: %s", absPath))
 	}
+	fields, body, errResult := renderTextWindow(a, string(content), absPath)
+	if errResult != "" {
+		return errResult
+	}
+	return toolResult("read_file", fields, body)
+}
+
+// renderTextWindow renders the requested line window of a text file's
+// content: the result fields and the numbered body, or a ready error result.
+func renderTextWindow(a readFileArgs, raw, absPath string) (map[string]any, string, string) {
 
 	// A file ending in "\n" splits into a trailing empty element that is not a
 	// line. Rendering it as one (the old behaviour) told the model the file had
@@ -173,7 +266,6 @@ func (t *ReadFileTool) handleText(a readFileArgs, filePath, absPath string) stri
 	// unmatchable through no fault of the model's. The file's own EOF convention
 	// is invisible once every rendered line is terminated with "\n", so it is
 	// reported explicitly instead.
-	raw := string(content)
 	endsWithNewline := strings.HasSuffix(raw, "\n")
 	allLines := strings.Split(raw, "\n")
 	if endsWithNewline {
@@ -201,7 +293,7 @@ func (t *ReadFileTool) handleText(a readFileArgs, filePath, absPath string) stri
 
 		startIdx = offset - 1
 		if startIdx >= totalLines {
-			return toolError("read_file", fmt.Sprintf("offset %d is beyond end of file (%d lines)", offset, totalLines))
+			return nil, "", toolError("read_file", fmt.Sprintf("offset %d is beyond end of file (%d lines)", offset, totalLines))
 		}
 		endIdx = startIdx + limit
 		if endIdx > totalLines {
@@ -217,7 +309,7 @@ func (t *ReadFileTool) handleText(a readFileArgs, filePath, absPath string) stri
 	for i := startIdx; i < endIdx; i++ {
 		lineBytes := len(allLines[i])
 		if i == startIdx && lineBytes > readFileMaxBytes {
-			return toolError("read_file", fmt.Sprintf(
+			return nil, "", toolError("read_file", fmt.Sprintf(
 				"line %d is %.1fKB, exceeds the %dKB read limit: %s. The file may not be plain text "+
 					"(e.g. minified or binary). Read it another way — extract/convert it first, or use exec "+
 					"with a targeted command.",
@@ -253,7 +345,7 @@ func (t *ReadFileTool) handleText(a readFileArgs, filePath, absPath string) stri
 		fmt.Fprintf(&sb, "%d\t%s\n", i+1, allLines[i])
 	}
 
-	return toolResult("read_file", fields, sb.String())
+	return fields, sb.String(), ""
 }
 
 // WriteFileTool writes content to a file.
@@ -313,6 +405,9 @@ func (t *WriteFileTool) run(ctx context.Context, args json.RawMessage) string {
 	// Guaranteed non-nil by the required check in parseArgs; a missing `content`
 	// key never reaches this point (it would truncate the file).
 	content := *a.Content
+	if ctxfiles.IsVirtual(a.Path) {
+		return toolError("write_file", promptVirtualReadOnly.Text())
+	}
 
 	path := resolveToolPath(a.Path, t.workspace)
 	resolvedPath := absOrOriginal(path)
@@ -335,10 +430,21 @@ func (t *WriteFileTool) run(ctx context.Context, args json.RawMessage) string {
 		return toolError("write_file", fmt.Sprintf("failed to write file: %s: %v", formatResolvedPath(a.Path, resolvedPath), err))
 	}
 
-	return toolResult("write_file", map[string]any{
+	fields := map[string]any{
 		"path":  resolvedPath,
 		"bytes": len(content),
-	}, "")
+	}
+	// The model wrote the whole file, so it holds exactly this version.
+	if set := RuntimeContextFrom(ctx).ContextFiles; content != "" {
+		if f, ok := set.Lookup(resolvedPath); ok {
+			sha := ctxfiles.SHA(content)
+			fields[ctxfiles.FieldView] = ctxfiles.ViewWrite
+			fields[ctxfiles.FieldContentSHA] = sha
+			set.SaveSnapshot(content)
+			set.SetView(f.Path, sha)
+		}
+	}
+	return toolResult("write_file", fields, "")
 }
 
 // EditFileTool edits a file by replacing text.
@@ -424,6 +530,9 @@ func (t *EditFileTool) run(ctx context.Context, args json.RawMessage) string {
 		return errMsg
 	}
 
+	if ctxfiles.IsVirtual(a.Path) {
+		return toolError("edit_file", promptVirtualReadOnly.Text())
+	}
 	path := resolveToolPath(a.Path, t.workspace)
 	resolvedPath := absOrOriginal(path)
 	displayPath := formatResolvedPath(a.Path, resolvedPath)
@@ -460,10 +569,25 @@ func (t *EditFileTool) run(ctx context.Context, args json.RawMessage) string {
 		return toolError("edit_file", fmt.Sprintf("failed to write file: %s: %v", displayPath, err))
 	}
 
-	return toolResult("edit_file", map[string]any{
+	fields := map[string]any{
 		"path":  displayPath,
 		"fuzzy": usedFuzzy,
-	}, "")
+	}
+	// An edit on top of the version the model holds leaves it holding the
+	// edited version; an edit on top of anything else does not.
+	if set := RuntimeContextFrom(ctx).ContextFiles; set != nil {
+		if f, ok := set.Lookup(resolvedPath); ok {
+			base, next := ctxfiles.SHA(string(content)), ctxfiles.SHA(final)
+			fields["path"] = resolvedPath
+			fields[ctxfiles.FieldView] = ctxfiles.ViewEdit
+			fields[ctxfiles.FieldBaseSHA] = base
+			fields[ctxfiles.FieldContentSHA] = next
+			if set.Advance(f.Path, base, next) {
+				set.SaveSnapshot(final)
+			}
+		}
+	}
+	return toolResult("edit_file", fields, "")
 }
 
 // editHintMaxLines bounds the file that a mismatch error inlines whole. Under

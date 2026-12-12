@@ -17,7 +17,7 @@ func TestBuildWakePayload_SupportsVisionAudio(t *testing.T) {
 		"Hello with image",
 		"thread-1", "telegram:123", "/tmp/sessions/telegram:123",
 		"telegram delivery", "openrouter/google/gemini-3.8-flash", "soul",
-		loc, "user", "", "", "", "", "", time.Time{}, "",
+		loc, "user", "", "", "", "", "", time.Time{}, "", false,
 	)
 
 	if !strings.Contains(payload, "supports_vision: true") {
@@ -39,7 +39,7 @@ func TestBuildWakePayload_MediaFields_OneLine(t *testing.T) {
 		loc, "user", "", "",
 		"[Media: photo]\nimage_path: /tmp/media/img.jpg\ncaption: hi",
 		"[image preview: a cat\nsitting on\r\na table]",
-		"", time.Time{}, "",
+		"", time.Time{}, "", false,
 	)
 
 	if !strings.Contains(payload, "media: '[Media: photo] image_path: /tmp/media/img.jpg caption: hi'") {
@@ -63,7 +63,7 @@ func TestBuildWakePayload_SystemSource_WithCapabilities(t *testing.T) {
 		"Heartbeat pulse",
 		"thread-1", "telegram:123", "/tmp/sessions/telegram:123",
 		"", "openrouter/google/gemini-3.8-flash", "soul",
-		loc, "system", "", "", "", "", "", time.Time{}, "",
+		loc, "system", "", "", "", "", "", time.Time{}, "", false,
 	)
 
 	if !strings.Contains(payload, "supports_vision: true") {
@@ -83,7 +83,7 @@ func TestBuildWakePayload_NoModel_NoMultimodalInfo(t *testing.T) {
 		"Hello",
 		"thread-1", "telegram:123", "/tmp/sessions/telegram:123",
 		"telegram delivery", "", "soul",
-		loc, "", "", "", "", "", "", time.Time{}, "",
+		loc, "", "", "", "", "", "", time.Time{}, "", false,
 	)
 
 	if strings.Contains(payload, "supports_vision") {
@@ -101,7 +101,7 @@ func TestBuildWakePayload_FalseCapabilities_Omitted(t *testing.T) {
 		"Hello",
 		"thread-1", "telegram:123", "/tmp/sessions/telegram:123",
 		"telegram delivery", "openrouter/z-ai/glm-5.3", "soul",
-		loc, "", "", "", "", "", "", time.Time{}, "",
+		loc, "", "", "", "", "", "", time.Time{}, "", false,
 	)
 
 	if strings.Contains(payload, "supports_vision") {
@@ -117,7 +117,7 @@ func TestBuildWakePayload_FalseCapabilities_Omitted(t *testing.T) {
 func TestMarkInjected_Basic(t *testing.T) {
 	loc := time.UTC
 	payload := buildWakePayload(
-		WakeTelegram, "Hi", "t-1", "telegram:1", "", "telegram delivery", "", "soul", loc, "user", "", "", "", "", "", time.Time{}, "",
+		WakeTelegram, "Hi", "t-1", "telegram:1", "", "telegram delivery", "", "soul", loc, "user", "", "", "", "", "", time.Time{}, "", false,
 	)
 	out := markInjected(payload)
 	if !strings.Contains(out, "injected: true") {
@@ -135,7 +135,7 @@ func TestMarkInjected_PreservesMultiLineActionScalar(t *testing.T) {
 		"the body content",
 		"t-1", "discord:s1", "/sessions/discord/s1",
 		"reply forwarded to caller", "", "soul",
-		loc, "system", "", "", "", "", "discord:s1:threads:foo", time.Time{}, "",
+		loc, "system", "", "", "", "", "discord:s1:threads:foo", time.Time{}, "", false,
 	)
 	if !strings.Contains(payload, "action: |") {
 		// Wake action hint may not always be a block scalar depending on
@@ -186,7 +186,7 @@ func TestBuildWakePayload_RecentChatInMarkdownBody(t *testing.T) {
 		"What now?",
 		"t-1", "discord:1:imagepreview", "/sessions/discord/1/imagepreview",
 		"imagepreview delivery", "openrouter/google/gemini-3.5-flash-lite", "imagereader",
-		loc, "system", "", "", "", "", "", time.Time{}, "user: earlier\nassistant: reply",
+		loc, "system", "", "", "", "", "", time.Time{}, "user: earlier\nassistant: reply", false,
 	)
 
 	mapping, body, ok := sysmsg.ParseFrontmatter(payload)
@@ -216,7 +216,7 @@ func TestBuildWakePayload_UsesEnqueuedAt(t *testing.T) {
 		WakeTelegram, "hi",
 		"t-1", "telegram:1", "",
 		"telegram delivery", "", "soul",
-		loc, "user", "", "", "", "", "", enqueued, "",
+		loc, "user", "", "", "", "", "", enqueued, "", false,
 	)
 
 	if !strings.Contains(payload, "time: 2026-05-09T12:05:06+08:00") {
@@ -231,7 +231,7 @@ func TestBuildWakePayload_ZeroEnqueuedAtFallsBackToNow(t *testing.T) {
 		WakeTelegram, "hi",
 		"t-1", "telegram:1", "",
 		"telegram delivery", "", "soul",
-		loc, "user", "", "", "", "", "", time.Time{}, "",
+		loc, "user", "", "", "", "", "", time.Time{}, "", false,
 	)
 
 	if !strings.Contains(payload, "time: ") {
@@ -263,7 +263,7 @@ func TestUserVisibleWakeCarriesTalkAction(t *testing.T) {
 		payload := buildWakePayload(
 			src, "hello", "t-1", "discord:1", "/sessions/discord/1",
 			"your response will be sent to the user via discord", "", "soul",
-			time.UTC, "user", "Alice", "1", "", "", "", time.Time{}, "",
+			time.UTC, "user", "Alice", "1", "", "", "", time.Time{}, "", false,
 		)
 		mapping, _, ok := sysmsg.ParseFrontmatter(payload)
 		if !ok {

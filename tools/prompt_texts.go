@@ -34,6 +34,9 @@ var (
 	promptReadAudioUnsupported = prompts.Declare("tool-results/read-file-audio-unsupported", prompts.OneLine())
 	promptReadAudioDelegate    = prompts.Declare("tool-results/read-file-audio-delegate", prompts.OneLine())
 	promptReadPDF              = prompts.Declare("tool-results/read-file-pdf", prompts.OneLine())
+	promptReadUnchanged        = prompts.Declare("tool-results/read-file-unchanged", prompts.OneLine())
+	promptReadDiff             = prompts.Declare("tool-results/read-file-diff", prompts.OneLine())
+	promptVirtualReadOnly      = prompts.Declare("tool-results/virtual-file-read-only", prompts.OneLine())
 
 	promptEditNotFoundContents = prompts.Declare("tool-results/edit-file-not-found-contents", prompts.OneLine(), prompts.WithVars("LINES"))
 	promptEditNotFoundRecipe   = prompts.Declare("tool-results/edit-file-not-found-recipe", prompts.OneLine(), prompts.WithVars("LINES", "PATH"))

@@ -419,7 +419,8 @@ func (t *Thread) RunOnce(ctx context.Context) {
 		obs.Str("model", mod),
 	)
 	sender := senderOrDefault(msg.Sender, msg.Source)
-	userMessage := buildWakePayload(msg.Source, msg.Message, t.id, t.sessionKey, sessionDir, deliveryLabel, modelLabel, agentName, loc, sender, msg.SenderName, msg.SenderID, msg.MediaInfo, msg.MediaPreview, msg.CallerSessionKey, msg.EnqueuedAt, msg.RecentChat)
+	slim := t.fileContextMode()
+	userMessage := buildWakePayload(msg.Source, msg.Message, t.id, t.sessionKey, sessionDir, deliveryLabel, modelLabel, agentName, loc, sender, msg.SenderName, msg.SenderID, msg.MediaInfo, msg.MediaPreview, msg.CallerSessionKey, msg.EnqueuedAt, msg.RecentChat, slim)
 
 	// Build injection function: between tool iterations, drain inbox for
 	// mergeable user messages and inject them into the LLM conversation.
@@ -452,7 +453,7 @@ func (t *Thread) RunOnce(ctx context.Context) {
 			select {
 			case next := <-t.inbox:
 				if reason := injectRejectReason(msg, next, agentName, defaultAgent); reason == "" {
-					payload := buildWakePayload(next.Source, next.Message, t.id, t.sessionKey, sessionDir, deliveryLabel, modelLabel, agentName, loc, senderOrDefault(next.Sender, next.Source), next.SenderName, next.SenderID, next.MediaInfo, next.MediaPreview, next.CallerSessionKey, next.EnqueuedAt, next.RecentChat)
+					payload := buildWakePayload(next.Source, next.Message, t.id, t.sessionKey, sessionDir, deliveryLabel, modelLabel, agentName, loc, senderOrDefault(next.Sender, next.Source), next.SenderName, next.SenderID, next.MediaInfo, next.MediaPreview, next.CallerSessionKey, next.EnqueuedAt, next.RecentChat, slim)
 					if payload != "" {
 						payload = markInjected(payload)
 						// An injected message IS its own persisted entry (it is
@@ -566,7 +567,13 @@ func (t *Thread) turnEnd(ctx context.Context, source WakeSource, response string
 //
 // recentChat is rendered into the markdown body (not YAML frontmatter) so long
 // chat history stays out of metadata.
-func buildWakePayload(source WakeSource, message, threadID, sessionKey, sessionDir, deliveryLabel, model, agent string, loc *time.Location, sender, senderName, senderID, mediaInfo, mediaPreview, callerSessionKey string, enqueuedAt time.Time, recentChat string) string {
+//
+// slim is the file-context layout: only what changes from wake to wake is
+// sent (source, time, model, sender, media, caller). The session's key,
+// directory and kind live in nagobot://session, the per-source handling in
+// nagobot://guide, and capabilities are reported by read_file when it meets
+// a file the model cannot see.
+func buildWakePayload(source WakeSource, message, threadID, sessionKey, sessionDir, deliveryLabel, model, agent string, loc *time.Location, sender, senderName, senderID, mediaInfo, mediaPreview, callerSessionKey string, enqueuedAt time.Time, recentChat string, slim bool) string {
 	message = strings.TrimSpace(message)
 	if message == "" {
 		return ""
@@ -601,13 +608,19 @@ func buildWakePayload(source WakeSource, message, threadID, sessionKey, sessionD
 		MediaPreview:     oneLine(mediaPreview),
 		CallerSessionKey: callerSessionKey,
 	}
-	hint := wakeActionHint(source)
+	if slim {
+		header.Thread, header.Session, header.SessionDir, header.Agent, header.Delivery = "", "", "", "", ""
+	}
+	hint := ""
+	if !slim {
+		hint = wakeActionHint(source)
+	}
 	if hint != "" {
 		header.Action = hint
 	}
 	// Include multimodal capabilities when the model supports them.
 	// Only set fields for true capabilities — false is the default and omitted.
-	if model != "" {
+	if model != "" && !slim {
 		if prov, mod, ok := strings.Cut(model, "/"); ok {
 			if provider.SupportsVision(prov, mod) {
 				v := true
@@ -655,13 +668,13 @@ func buildWakeContextBody(history, message, instruction string) string {
 // wakeHeader is the YAML frontmatter for wake messages.
 type wakeHeader struct {
 	Source           string `yaml:"source"`
-	Thread           string `yaml:"thread"`
-	Session          string `yaml:"session"`
+	Thread           string `yaml:"thread,omitempty"`
+	Session          string `yaml:"session,omitempty"`
 	SessionDir       string `yaml:"session_dir,omitempty"`
 	Time             string `yaml:"time"`
 	Model            string `yaml:"model,omitempty"`
 	Agent            string `yaml:"agent,omitempty"`
-	Delivery         string `yaml:"delivery"`
+	Delivery         string `yaml:"delivery,omitempty"`
 	Sender           string `yaml:"sender"`
 	SenderName       string `yaml:"sender_name,omitempty"`
 	SenderID         string `yaml:"sender_id,omitempty"`

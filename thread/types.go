@@ -128,6 +128,7 @@ type ThreadConfig struct {
 	ModelsFn              func() []config.ModelRule               // Hot-reload: returns latest model rules from config
 	DefaultModelFn        func() (providerName, modelName string) // Hot-reload: returns latest default provider/model from config
 	CompressionPercentsFn func() (tier2, tier3 int)               // Hot-reload: Tier 2 / Tier 3 trigger percents from config
+	InjectedContextFn     func() bool                             // Hot-reload: true restores the injected system prompt (no bound files)
 	SessionTimezoneFor    func(sessionKey string) string          // Session key → IANA timezone
 	MetricsStore          *monitor.Store                          // Turn metrics storage (optional)
 	Sections              *agent.SectionRegistry                  // Shared section registry for prompt assembly

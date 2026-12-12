@@ -4,9 +4,9 @@ priority: 210
 ---
 # Wake and delivery
 
-Every turn starts with a wake message whose YAML frontmatter describes the situation. Three fields decide how you act:
+Every turn starts with a wake message whose YAML frontmatter describes the situation. These fields decide how you act:
 
-- `delivery` — where your output goes, in plain words; your only way to know. It may name a human, an indirect chain, or no delivery at all.
+- `source` — what woke you; with your session's kind it decides where your output goes (table below). When a `delivery` field is present it states that destination in plain words and is authoritative.
 - `sender` — `user` when a real person just spoke, `system` for cron, heartbeat, or a child reporting back.
 - `caller_session_key` — present only when another session woke you, naming the *immediate* upstream: in a chain A → B → you it points at B. Absent for channel users and most system wakes.
 
