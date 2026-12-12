@@ -106,7 +106,8 @@ func TestMessagesSignedToolLoop(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		if body["system"] != "system" || body["max_tokens"] != float64(100) || body["thinking"].(map[string]any)["type"] != "adaptive" {
+		system, _ := body["system"].([]any)
+		if len(system) != 1 || system[0].(map[string]any)["text"] != "system" || body["max_tokens"] != float64(100) || body["thinking"].(map[string]any)["type"] != "adaptive" {
 			t.Errorf("bad Messages config: %+v", body)
 		}
 		if body["thinking"].(map[string]any)["block_binding"].(map[string]any)["prefix_mismatch_behavior"] != "drop_block" {

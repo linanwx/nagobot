@@ -668,6 +668,7 @@ func dsImageContent(text string, media []string) ([]dsContentPart, bool) {
 }
 
 func toDSMessages(messages []Message, visionCapable bool) []dsMessage {
+	messages = JoinLeadingSystemMessages(messages)
 	// DeepSeek V4 wire rules (empirically verified; see /tmp/deepseek-empirical):
 	//   - reasoning_content KEY must be present on every assistant message
 	//     (else API returns 400: "must be passed back to the API").
