@@ -252,21 +252,32 @@ func (p *OpenAIProvider) runHTTPStream(ctx context.Context, req *Request, adapte
 		return
 	}
 
-	httpResp, err := p.doRequest(ctx, p.baseURL+"/responses", marshaled)
-	if err != nil {
-		logger.Error("openai request error", "provider", resp.ProviderLabel, "err", err)
-		adapter.SetError(fmt.Errorf("request failed: %w", err))
-		return
-	}
-	if httpResp.StatusCode != http.StatusOK {
+	var httpResp *http.Response
+	for attempt := 0; ; attempt++ {
+		httpResp, err = p.doRequest(ctx, p.baseURL+"/responses", marshaled)
+		if err != nil {
+			logger.Error("openai request error", "provider", resp.ProviderLabel, "attempt", attempt+1, "err", err)
+			if ctx.Err() == nil && attempt < len(responsesRetryDelays) && sleepCtx(ctx, responsesRetryDelays[attempt]) {
+				continue
+			}
+			adapter.SetError(fmt.Errorf("request failed: %w", err))
+			return
+		}
+		if httpResp.StatusCode == http.StatusOK {
+			break
+		}
 		errBody, _ := io.ReadAll(httpResp.Body)
 		httpResp.Body.Close()
-		logger.Error("openai request error", "provider", resp.ProviderLabel, "status", httpResp.StatusCode, "body", string(errBody))
-		if code, msg := responsesErrorCode(errBody); isSubscriptionErrorCode(code) {
+		logger.Error("openai request error", "provider", resp.ProviderLabel, "status", httpResp.StatusCode, "attempt", attempt+1, "body", string(errBody))
+		code, msg := responsesErrorCode(errBody)
+		if isSubscriptionErrorCode(code) {
 			adapter.SetError(subscriptionError(code, msg))
 			return
 		}
-		adapter.SetError(fmt.Errorf("request failed: %d %s", httpResp.StatusCode, string(errBody)))
+		if retryableStatus(httpResp.StatusCode) && attempt < len(responsesRetryDelays) && sleepCtx(ctx, responsesRetryDelays[attempt]) {
+			continue
+		}
+		adapter.SetError(fmt.Errorf("request failed: %d %s", httpResp.StatusCode, summarizeErrorBody(errBody)))
 		return
 	}
 
@@ -294,6 +305,53 @@ func (p *OpenAIProvider) runHTTPStream(ctx context.Context, req *Request, adapte
 		"outputChars", len(resp.Content),
 		"latencyMs", time.Since(start).Milliseconds(),
 	)
+}
+
+// responsesRetryDelays is the wait before each retry of a request that failed
+// before any byte of the response was read: a transport error or a transient
+// status (408/429/5xx). The SDK-based providers get the same from
+// WithMaxRetries(sdkMaxRetries); this hand-rolled client had none, so one
+// Cloudflare 504 in front of api.openai.com failed the whole turn. A stream
+// that broke after it started is not retried here: deltas may already have
+// reached the user.
+var responsesRetryDelays = []time.Duration{2 * time.Second, 5 * time.Second}
+
+func retryableStatus(code int) bool {
+	return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= 500
+}
+
+// sleepCtx waits d, reporting false if ctx ended first.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// errorBodyMaxRunes caps the error body quoted in a user-visible error.
+const errorBodyMaxRunes = 500
+
+// summarizeErrorBody turns an error body into something fit to show a person.
+// A gateway error page (Cloudflare's 504 is ~7 KB of HTML) collapses to its
+// <title>; anything else is whitespace-collapsed and capped. The full body is
+// still logged by the caller.
+func summarizeErrorBody(body []byte) string {
+	s := string(body)
+	lower := strings.ToLower(s)
+	if i := strings.Index(lower, "<title>"); i >= 0 {
+		if j := strings.Index(lower[i:], "</title>"); j >= 0 {
+			return strings.TrimSpace(s[i+len("<title>") : i+j])
+		}
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > errorBodyMaxRunes {
+		s = string(r[:errorBodyMaxRunes]) + "…"
+	}
+	return s
 }
 
 // doRequest issues one POST to the Responses API with the given pre-built body.
