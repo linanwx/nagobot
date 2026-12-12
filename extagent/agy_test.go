@@ -204,3 +204,36 @@ func TestAgyUsageIsThisRunNotTheConversationTotal(t *testing.T) {
 		t.Fatalf("usage = %+v", p.usage)
 	}
 }
+
+// TestAgyPromptArgSpillsLargePromptsToAFile: Linux refuses one argv string over
+// 128 KiB, and a new agent session's first prompt carries the whole native
+// system prompt, so a large prompt must not ride -p inline.
+func TestAgyPromptArgSpillsLargePromptsToAFile(t *testing.T) {
+	small, cleanup, err := agyPromptArg("hello")
+	if err != nil || small != "hello" {
+		t.Fatalf("small prompt = %q, %v; want it inline", small, err)
+	}
+	cleanup()
+
+	big := strings.Repeat("a", 200*1024)
+	arg, cleanup, err := agyPromptArg(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arg) > agyArgMaxBytes {
+		t.Fatalf("arg is %d bytes, want a short pointer", len(arg))
+	}
+	i := strings.Index(arg, os.TempDir())
+	if i < 0 {
+		t.Fatalf("arg %q does not name the prompt file", arg)
+	}
+	path := strings.Fields(arg[i:])[0]
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != big {
+		t.Fatalf("prompt file holds %d bytes (%v), want the full prompt", len(data), err)
+	}
+	cleanup()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("prompt file %s survived cleanup", path)
+	}
+}
