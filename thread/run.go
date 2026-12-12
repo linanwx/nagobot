@@ -40,8 +40,12 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 	}
 
 	cfg := t.cfg()
-	systemPrompt := t.buildSystemPrompt()
-	systemPromptTokens := EstimateMessageTokens(provider.SystemMessage(systemPrompt))
+	promptParts := t.buildSystemPromptParts()
+	systemPrompt := promptParts.Joined()
+	systemPromptTokens := 0
+	for _, m := range systemMessages(promptParts) {
+		systemPromptTokens += EstimateMessageTokens(m)
+	}
 	t.mu.Lock()
 	t.lastSystemPromptTokens = systemPromptTokens
 	t.mu.Unlock()
@@ -54,7 +58,7 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 
 	buildCtx, buildSpan := obs.Start(ctx, "prompt.build")
 	sess := t.loadSession()
-	messages, turnUserMessages := t.buildMessageHistory(buildCtx, systemPrompt, userMessage, userMessageID, media, sess)
+	messages, turnUserMessages := t.buildMessageHistory(buildCtx, promptParts, userMessage, userMessageID, media, sess)
 	buildSpan.Set(
 		obs.Len("system_prompt", systemPrompt),
 		obs.Int("msg_count", len(messages)),
@@ -187,14 +191,24 @@ func (t *Thread) clearIfStateless(cfg *ThreadConfig) {
 	}
 }
 
-// buildSystemPrompt assembles the system prompt from the active agent.
+// buildSystemPrompt assembles the system prompt from the active agent as one
+// string (static part first), for readers that show or forward it whole: the
+// web prompt viewer and an external executor's first prompt.
 func (t *Thread) buildSystemPrompt() string {
+	return t.buildSystemPromptParts().Joined()
+}
+
+// buildSystemPromptParts assembles the system prompt from the active agent,
+// split into the part that stays byte-identical across turns and the part
+// that changes on its own (see agent.Prompt).
+func (t *Thread) buildSystemPromptParts() agent.Prompt {
+	fallback := agent.Prompt{Static: "You are a helpful AI assistant."}
 	t.mu.Lock()
 	activeAgent := t.Agent
 	t.mu.Unlock()
 
 	if activeAgent == nil {
-		return "You are a helpful AI assistant."
+		return fallback
 	}
 
 	skillsSection := t.buildSkillsSection()
@@ -208,19 +222,33 @@ func (t *Thread) buildSystemPrompt() string {
 	activeAgent.Set(agent.SectionClarify, t.buildClarifySection())
 	activeAgent.Set(agent.SectionFileTrack, t.buildFileTrackSection())
 	activeAgent.Set(agent.VarExternalExecutors, t.externalExecutorsGuide())
-	prompt := activeAgent.Build()
-	if strings.TrimSpace(prompt) == "" {
-		return "You are a helpful AI assistant."
+	parts := activeAgent.BuildParts()
+	if strings.TrimSpace(parts.Joined()) == "" {
+		return fallback
 	}
-	return prompt
+	return parts
+}
+
+// systemMessages turns a built prompt into the request's leading system
+// messages: the static part, then the dynamic part when there is one. Two
+// messages rather than one string so a provider that can mark a cache point
+// (Responses developer items, Anthropic system blocks) can put it between
+// them; providers that want one system message join them back with the same
+// separator Joined uses (provider.JoinLeadingSystemMessages).
+func systemMessages(p agent.Prompt) []provider.Message {
+	msgs := []provider.Message{provider.SystemMessage(p.Static)}
+	if strings.TrimSpace(p.Dynamic) != "" {
+		msgs = append(msgs, provider.SystemMessage(p.Dynamic))
+	}
+	return msgs
 }
 
 // buildMessageHistory assembles the full message list for the LLM request,
 // including system prompt, session history, user message, and hook injections.
 // Returns the full messages slice and the turn-specific user messages (for write-ahead).
-func (t *Thread) buildMessageHistory(ctx context.Context, systemPrompt, userMessage, userMessageID string, media []string, sess *session.Session) ([]provider.Message, []provider.Message) {
-	messages := make([]provider.Message, 0, 2)
-	messages = append(messages, provider.SystemMessage(systemPrompt))
+func (t *Thread) buildMessageHistory(ctx context.Context, prompt agent.Prompt, userMessage, userMessageID string, media []string, sess *session.Session) ([]provider.Message, []provider.Message) {
+	messages := make([]provider.Message, 0, 3)
+	messages = append(messages, systemMessages(prompt)...)
 
 	ct := t.contextBudget()
 	contextWindowTokens := ct.ContextWindow

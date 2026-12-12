@@ -10,7 +10,7 @@ import (
 
 type messagesWireRequest struct {
 	Model        string                `json:"model"`
-	System       string                `json:"system,omitempty"`
+	System       any                   `json:"system,omitempty"` // string, or []messagesSystemBlock on Claude
 	Messages     []messagesMessage     `json:"messages"`
 	Tools        []messagesTool        `json:"tools,omitempty"`
 	MaxTokens    int                   `json:"max_tokens"`
@@ -18,6 +18,21 @@ type messagesWireRequest struct {
 	OutputConfig *messagesOutputConfig `json:"output_config,omitempty"`
 	Thinking     messagesThinking      `json:"thinking"`
 }
+
+// messagesSystemBlock is one text block of an array-form system prompt.
+type messagesSystemBlock struct {
+	Type         string        `json:"type"`
+	Text         string        `json:"text"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+}
+
+// cacheControl marks an explicit Anthropic prompt-cache breakpoint.
+type cacheControl struct {
+	Type string `json:"type"`
+}
+
+var ephemeral = &cacheControl{Type: "ephemeral"}
+
 type messagesOutputConfig struct {
 	Effort string `json:"effort"`
 }
@@ -130,11 +145,57 @@ func messagesRequest(req Request) (messagesWireRequest, error) {
 			result.Messages = append(result.Messages, messagesMessage{Role: role, Content: content})
 		}
 	}
-	result.System = strings.Join(systems, "\n\n")
 	for _, tool := range req.Tools {
 		result.Tools = append(result.Tools, messagesTool{Name: tool.Name, Description: tool.Description, InputSchema: tool.Parameters})
 	}
+	if !isClaude(req.Model) {
+		if len(systems) > 0 {
+			result.System = strings.Join(systems, "\n\n")
+		}
+		return result, nil
+	}
+	// Claude caches only at explicit breakpoints; with none, every request is
+	// billed in full. Two are placed, the pattern Anthropic recommends for
+	// agent loops: the end of the first system block (tools + the static
+	// prompt, which survives a change to the per-session part after it) and
+	// the last block of the conversation (everything up to this request, read
+	// back by the next one). Each system message stays its own block so the
+	// first marker sits between the static and the dynamic prompt.
+	if len(systems) > 0 {
+		blocks := make([]messagesSystemBlock, 0, len(systems))
+		for _, text := range systems {
+			blocks = append(blocks, messagesSystemBlock{Type: "text", Text: text})
+		}
+		blocks[0].CacheControl = ephemeral
+		result.System = blocks
+	}
+	markLastBlock(result.Messages)
 	return result, nil
+}
+
+func isClaude(model string) bool { return strings.HasPrefix(model, "claude-") }
+
+// markLastBlock puts a cache breakpoint on the last content block of the
+// conversation, unless that block cannot carry one (thinking blocks).
+func markLastBlock(messages []messagesMessage) {
+	if len(messages) == 0 {
+		return
+	}
+	last := &messages[len(messages)-1]
+	if len(last.Content) == 0 {
+		return
+	}
+	i := len(last.Content) - 1
+	var b map[string]any
+	if json.Unmarshal(last.Content[i], &b) != nil {
+		return
+	}
+	switch b["type"] {
+	case "thinking", "redacted_thinking":
+		return
+	}
+	b["cache_control"] = ephemeral
+	last.Content[i] = block(b)
 }
 
 func messagesImage(image Image) json.RawMessage {

@@ -193,3 +193,26 @@ func TestTrimMessageGroups_KeepsWhenNothingDroppable(t *testing.T) {
 		t.Error("current turn's user message must never be dropped")
 	}
 }
+
+// TestTrimMessageGroups_KeepsBothSystemParts: the system prompt is sent as a
+// static and a per-session message; the trim must keep both and cut after
+// them, never dropping the per-session part as if it were history.
+func TestTrimMessageGroups_KeepsBothSystemParts(t *testing.T) {
+	msgs := []provider.Message{provider.SystemMessage("STATIC_PART"), provider.SystemMessage("DYNAMIC_PART")}
+	for i := 0; i < 10; i++ {
+		msgs = append(msgs, chatTurn(fmt.Sprintf("T%d", i), 2, 2000)...)
+	}
+	total := EstimateMessagesTokens(msgs)
+	out := trimMessageGroups(msgs, 0, total-1000)
+
+	if out[0].Content != "STATIC_PART" || out[1].Content != "DYNAMIC_PART" {
+		t.Fatalf("leading system messages = %q, %q", out[0].Content, out[1].Content)
+	}
+	if out[2].Role != "user" {
+		t.Errorf("message after the system prompt must be a user message, got %q", out[2].Role)
+	}
+	if strings.Contains(joinedContent(out), "USER_T0") {
+		t.Error("oldest turn should have been dropped")
+	}
+	assertNoOrphanTools(t, out)
+}

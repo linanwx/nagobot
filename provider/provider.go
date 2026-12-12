@@ -326,6 +326,34 @@ func SystemMessage(content string) Message {
 	return Message{Role: "system", Content: content, Timestamp: time.Now()}
 }
 
+// JoinLeadingSystemMessages folds the leading run of system messages into one,
+// joined with a blank line. The thread sends its system prompt as two
+// messages, the static part and the per-session part, so a provider that can
+// mark a cache point between them may; Chat Completions providers call this
+// instead, so the vendor sees one system message whose bytes are exactly the
+// joined prompt (agent.Prompt.Joined). Some chat templates accept a single
+// leading system message only, and the prefix is what their caches key on.
+func JoinLeadingSystemMessages(messages []Message) []Message {
+	n := 0
+	for n < len(messages) && messages[n].Role == "system" {
+		n++
+	}
+	if n < 2 {
+		return messages
+	}
+	texts := make([]string, 0, n)
+	for _, m := range messages[:n] {
+		if strings.TrimSpace(m.Content) != "" {
+			texts = append(texts, m.Content)
+		}
+	}
+	joined := messages[0]
+	joined.Content = strings.Join(texts, "\n\n")
+	out := make([]Message, 0, len(messages)-n+1)
+	out = append(out, joined)
+	return append(out, messages[n:]...)
+}
+
 // AssistantMessage creates an assistant message.
 func AssistantMessage(content string) Message {
 	return Message{Role: "assistant", Content: content, Timestamp: time.Now()}
