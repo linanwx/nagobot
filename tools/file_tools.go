@@ -78,6 +78,11 @@ type readFileArgs struct {
 	Limit  int    `json:"limit,omitempty"`
 	Tail   int    `json:"tail,omitempty"`
 	Full   bool   `json:"full,omitempty"`
+
+	// whole renders the entire file with no line or byte window. Set only for
+	// a bound file's complete read: the model holds a copy only when it saw
+	// every line, so a paginated bound file would be listed unread forever.
+	whole bool
 }
 
 // Run executes the tool.
@@ -183,7 +188,7 @@ func (t *ReadFileTool) readBound(set *ctxfiles.Set, f ctxfiles.File, a readFileA
 			}
 		}
 	}
-	fields, body, errResult := renderTextWindow(readFileArgs{Path: a.Path}, content, f.Path)
+	fields, body, errResult := renderTextWindow(readFileArgs{Path: a.Path, whole: true}, content, f.Path)
 	if errResult != "" {
 		return errResult
 	}
@@ -290,6 +295,9 @@ func renderTextWindow(a readFileArgs, raw, absPath string) (map[string]any, stri
 		if limit <= 0 {
 			limit = readFileDefaultLimit
 		}
+		if a.whole {
+			limit = totalLines
+		}
 
 		startIdx = offset - 1
 		if startIdx >= totalLines {
@@ -315,7 +323,7 @@ func renderTextWindow(a readFileArgs, raw, absPath string) (map[string]any, stri
 					"with a targeted command.",
 				i+1, float64(lineBytes)/1024, readFileMaxBytes/1024, absPath))
 		}
-		if acc+lineBytes > readFileMaxBytes {
+		if !a.whole && acc+lineBytes > readFileMaxBytes {
 			break
 		}
 		acc += lineBytes

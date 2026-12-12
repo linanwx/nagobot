@@ -143,3 +143,27 @@ func TestWriteBoundFileRecordsView(t *testing.T) {
 		t.Fatalf("own write reported stale: %+v", st)
 	}
 }
+
+// A bound file past the ordinary read limits still comes back whole: a
+// paginated read is never a view, so the file would be listed unread forever.
+func TestLargeBoundFileIsReadWhole(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "USER.md")
+	body := strings.Repeat("- a long remembered preference line that fills the file\n", 3000)
+	os.WriteFile(p, []byte(body), 0o644)
+	ctx, _ := boundCtx(t, ctxfiles.File{Path: p})
+
+	out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
+	if f["view"] != "full" || f["next_offset"] != "" || f["truncated"] != "" {
+		t.Fatalf("large bound file was paginated: %v", f)
+	}
+	if !strings.Contains(out, "3000\t- a long") {
+		t.Fatal("last line missing")
+	}
+	// An ordinary file of the same size is still paginated.
+	q := filepath.Join(t.TempDir(), "notes.md")
+	os.WriteFile(q, []byte(body), 0o644)
+	_, f = runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": q})
+	if f["next_offset"] == "" {
+		t.Fatalf("unbound file lost its read limit: %v", f)
+	}
+}
