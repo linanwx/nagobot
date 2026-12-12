@@ -17,9 +17,11 @@ architecture and training data as much as by tier, and the right consultant
 depends on what kind of hard the question is. A model that beats yours by 14
 points on reasoning may be *worse* than yours at remembering a fact.
 
-The mechanism is a **subagent dispatch carrying a per-wake model override**. It
-is the one place a model is selectable from a conversation: you may name a
-model for a child you spawn, never for yourself.
+There are two ways to reach another model, and both are a **subagent
+dispatch**. It is the one place a model is selectable from a conversation: you
+may name a model for a child you spawn, never for yourself.
+
+**Native, with a model override** — the child runs on this bot's own runner:
 
 ```
 dispatch(sends=[{
@@ -28,7 +30,7 @@ dispatch(sends=[{
     agent: "general",
     task_id: "consult-visa-rules",
     provider: "openai-oauth",
-    model: "gpt-5.6-sol[xhigh]"
+    model: "gpt-6.2-astra[xhigh]"
   },
   body: "<the complete, self-contained question — see 'Writing the question'>"
 }])
@@ -39,143 +41,206 @@ time against this deployment's configured keys and that provider's whitelist,
 so a wrong pair fails the whole batch with an error naming what is usable — a
 bad guess costs one retry, never a silent mis-route.
 
+**External executor** — the child runs in the owner's own agent CLI
+(Antigravity, Claude Code, Codex), on that membership's quota:
+
+```
+dispatch(sends=[{
+  to: "subagent",
+  params: {
+    task_id: "consult-visa-rules",
+    executor: "antigravity",
+    model: "gemini-4-neon-high"
+  },
+  body: "<the complete, self-contained question>"
+}])
+```
+
+- This is only possible where the dispatch tool's `executor` parameter lists
+  executors. If it lists none, this session cannot use one: use the native
+  route. The executor **names** are whatever this deployment configured
+  (commonly `antigravity`, `claude`, `codex`); use the names the parameter
+  shows, not the ones in this file.
+- `provider` is refused for an external child; `model` is that agent's own
+  model id and may be left empty for the executor's default. Antigravity ids
+  carry the effort tier (`gemini-4-neon-high`); Claude Code takes `opus` /
+  `sonnet` or a full id; Codex takes an OpenAI model id.
+- The task_id binds the executor forever. To switch, or to fall back after a
+  sign-in or quota error, use a **new** task_id — on the native route.
+- Leave `cwd` empty for a consult: the agent then gets a private scratch
+  directory, which is all a question needs.
+- An external agent has its own tools (it can search and read the web), and
+  none of this bot's: no skills, no memory, no channels, and it cannot
+  dispatch. That makes it a good consultant and a bad errand-runner.
+
 ## The single most important number
 
 Artificial Analysis publishes an **Omniscience** score: how much a model
 actually knows, *netted against how often it states falsehoods with
-confidence*. A negative score means the model's confident-wrong answers cost
-more than its correct ones earn.
+confidence*. Near zero or negative means the model's confident-wrong answers
+cancel out (or outweigh) its correct ones.
 
-| model | Omniscience |
-|---|---:|
-| Gemini 3.5 Flash | **+22.7** |
-| GPT-5.6 Sol (xhigh) | +20.6 |
-| Kimi K3 | +18.4 |
-| Claude Sonnet 4.6 (max) | +12.4 |
-| Gemini 3.5 Flash-Lite | +6.9 |
-| GLM-5.2 | +4.0 |
-| MiniMax-M3 | +1.4 |
-| GPT-5.6 Terra (xhigh) | **−3.3** |
-| DeepSeek V4 Pro (max) | **−10.0** |
-| GPT-5.6 Luna (max) | **−11.2** |
-| DeepSeek V4 Flash (max) | **−22.9** |
+Snapshot of **2026-12-11**, at each model's measured setting (max, or xhigh
+for Gemini 4). AA's model pages publish accuracy and non-hallucination rate;
+the score here is accuracy − (1 − accuracy) × hallucination rate, computed
+from those. Rows marked \* could not be checked on AA's own pages and come
+from a third-party mirror of AA's data, which matched every row that could be
+checked to within 0.1.
 
-That table is the published measurement, not a menu. Two of its rows name
-models this deployment cannot reach: **Gemini 3.5 Flash** was retired from the
-whitelist, and **every Claude model was removed** — the Anthropic provider is
-gone and so are the `anthropic/*` routes on OpenRouter, on cost grounds. Do not
-try to consult either; the dispatch fails validation. The reachable leader is
-GPT-5.6 Sol (xhigh). Gemini is still reachable, but **only through
-`openrouter`** — the native `gemini` provider was removed, so the id you dispatch
-is `google/gemini-3.7-flash` (not in this snapshot; treat it as unmeasured, not
-as a drop-in for the +22.7 row) or `google/gemini-3.5-flash-lite`, which is the
-+6.9 row: a cheap second opinion, not a knowledge escalation.
+| model | Omniscience | how to reach it here |
+|---|---:|---|
+| Gemini 4 Neon | **+54.8** | executor (Antigravity) |
+| GPT-6.2 Astra | +50.0 | `openai-oauth` |
+| Claude Opus 5.5 | +48.1 | executor (Claude Code) |
+| Gemini 4 Hydrogen | +46.3 | executor (Antigravity) |
+| GPT-6.1 Sol | +42.0 | `openai-oauth` |
+| GPT-6.2 Sol | +40.4 | `openai-oauth` |
+| GPT-6.1 Terra | +29.6 | `openai-oauth` |
+| Gemini 3.7 Flash | +26.5\* | `openrouter` (`google/gemini-3.7-flash`) |
+| GPT-5.6 Sol | +22.0\* | `openai-oauth` |
+| Kimi K3 | +19.7\* | `moonshot-cn` / `moonshot-global` |
+| Step 5 Preview | +16.4\* | `opencode-go` (`step-5-preview-free`) |
+| Claude Haiku 5.5 | +12.3 | `opencode-go` |
+| GLM-5.3 | +6.0 | `zhipu-cn` / `zhipu-global` / `opencode-go` |
+| Hy4 | +5.4\* | `opencode-go` (`hy4-flash`) |
+| MiMo-V2.5-Pro | +3.3\* | `openrouter` |
+| DeepSeek V4.1 Flash | +0.9\* | `deepseek` / `opencode-go` / `openrouter` |
+| DeepSeek V4 Pro | +0.8\* | `deepseek` / `opencode-go` |
+| GPT-5.6 Terra | +0.1\* | `openai-oauth` |
+| MiniMax-M3 | **−5.5** | `openrouter` |
+| GPT-6 Luna | **−8.3**\* | `openai-oauth` |
+| GPT-5.6 Luna | **−10.3**\* | `openai-oauth` |
 
-Read the bottom of that table carefully: several models commonly used as
-session defaults are **net-negative on world knowledge**. If you are running on
+Read the bottom half carefully: several models commonly used as session
+defaults sit **at or below zero on world knowledge**. If you are running on
 one of them and the user asks a factual question you are not certain about,
 your most likely failure is not "I don't know" — it is a fluent, wrong,
 confident answer. That is the exact situation this skill exists for, and the
-swing from the bottom of the table to the highest row you can actually reach is
-over 43 points.
+swing from the bottom of the table to the top is over 60 points.
 
-Two models can reach a similar score by opposite routes. GPT-5.6 Sol attempts
-nearly every question and is right about 55% of the time; Kimi K3 attempts far
-fewer and is wrong far less often. When the cost of a confidently wrong answer
-is high — the user will act on it, repeat it, or be embarrassed by it — prefer
-the model that abstains.
+AA now lists Gemini 3.7 Flash as deprecated, and its Kimi K3 page shows only
+a low-effort run (−1.7); treat both rows as the least certain in the table.
+
+Claude Fable tops this board and is deliberately absent from it: this project
+does not adapt to Fable (too expensive), so do not route a consult to it, on
+any executor.
 
 ## Who to consult, by what kind of hard
 
-Snapshot of **2026-07-26**. `$/task` is AA's measured cost to complete one
-benchmark task, which counts reasoning tokens actually emitted — the honest
-number, not the per-token list price.
+Every price here is a flat plan, not per-token billing: `openai-oauth` is a
+ChatGPT subscription, the executors are the owner's own memberships, and
+`opencode-go` is a flat-rate plan. What a consult spends is **quota**, and a
+large model at a high effort tier spends it fastest.
 
 ### Facts, world knowledge, things you do not know
 
-| provider | model | Omniscience | $/task |
-|---|---|---:|---:|
-| `openai-oauth` | `gpt-5.6-sol[xhigh]` | +20.6 | 0.139 |
-| `moonshot-cn` / `moonshot-global` | `kimi-k3` | +18.4 | 0.954 |
+| route | model | Omniscience |
+|---|---|---:|
+| executor `antigravity` | `gemini-4-neon-high` | +54.8 (measured at xhigh) |
+| `openai-oauth` | `gpt-6.2-astra[xhigh]` | +50.0 |
+| executor `claude` | `opus` | +48.1 |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | +42.0 |
 
-`gpt-5.6-sol[xhigh]` first — it leads on knowledge and costs 7x less per task
-than `kimi-k3`. Choose `kimi-k3` when a confident wrong answer would be worse
-than no answer.
+Antigravity first where this session can use it. Otherwise
+`gpt-6.2-astra[xhigh]`, which is the best native route. Claude Code (`opus`)
+when you want a different vendor's answer to set against one you already have.
 
-**Do not consult GLM, MiniMax-M3, or MiMo for facts.** They score 4.0 (measured
-on GLM-5.2), 1.4 and 3.6 despite respectable reasoning scores — strong at
-thinking, weak at remembering.
+**Do not consult GLM, MiniMax, MiMo or DeepSeek for facts.** They score at or
+below +6 despite respectable reasoning scores — strong at thinking, weak at
+remembering.
 
 ### Complex reasoning, analysis, algorithms, code
 
-| provider | model | Intelligence | Coding | $/task |
-|---|---|---:|---:|---:|
-| `openai-oauth` | `gpt-5.6-sol[xhigh]` | 57.7 | **78.3** | 0.139 |
-| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 57.1 | 76.2 | 0.954 |
-| `openai-oauth` | `gpt-5.6-terra[xhigh]` | 51.6 | 70.6 | 0.055 |
-| `zhipu-cn` | `glm-5.3` † | 51.1 | 68.8 | 0.319 |
+AA Intelligence Index, from AA's own model pages (same snapshot):
 
-`gpt-5.6-sol[xhigh]` first. `kimi-k3` when you want a genuinely different
-architecture rather than a stronger one — useful for a second opinion that is
-not just a louder version of the same reasoning.
+| route | model | Intelligence |
+|---|---|---:|
+| executor `antigravity` | `gemini-4-neon-high` | 60 (62 at xhigh) |
+| `openai-oauth` | `gpt-6.2-astra[xhigh]` | 62 |
+| executor `claude` | `opus` | 58 at xhigh, 59 at max |
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | 56 |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 52 |
 
-† The GLM scores in this file were measured on **GLM-5.2**. The routable model
-is now `glm-5.3`, which this snapshot does not cover — read those numbers as
-its predecessor's, not as its own.
+Antigravity first where this session can use it; otherwise
+`gpt-6.2-astra[xhigh]`, which is as strong and is the best native route.
+Claude Code (`opus`) when you want a second opinion from a different vendor
+rather than a louder version of the same reasoning. For a code question about a
+real repository on this machine, Codex or Claude Code with `cwd` set to that
+repository can read the code itself instead of relying on what you paste; that
+is substantial work, not a consult, and the dispatch section's
+external-executor guidance applies.
 
 ### Generating something — pages, layouts, charts, visual output
 
-Ranked by Design Arena Elo, which is human head-to-head preference on design
-and frontend generation, not a knowledge benchmark:
+Design Arena (now served at intelligence.ai) ranks models by blind human votes
+on generated output. This is the one category where the knowledge and
+reasoning order does not carry over. Snapshot of **2026-12-11**:
 
-| provider | model | Design Elo | note |
-|---|---|---:|---|
-| `moonshot-cn` / `moonshot-global` | `kimi-k3` | **1420** | #1 overall, ahead of every OpenAI model |
-| `zhipu-cn` | `glm-5.3` | 1347 † | measured on GLM-5.2 |
-| `openrouter` | `xiaomi/mimo-v2.5-pro` | 1313 | cheapest of the three by a wide margin |
+| route | model | HTML Elo | Fullstack (agentic) Elo |
+|---|---|---:|---:|
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | **1460** | — |
+| `openai-oauth` | `gpt-6.2-astra[xhigh]` | 1441 | 1427 |
+| executor `claude` | `opus` | 1439 | **1445** |
+| executor `antigravity` | `gemini-4-neon-high` | 1432 | 1383 |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 1412 | 1304 |
+| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 1409 | 1360 |
 
-This is the one category where the reasoning leaders lose: `gpt-5.6-sol` sits
-at 1358, behind Kimi K3.
+For a single self-contained page (the HTML board), `gpt-6.2-sol[xhigh]` first:
+it is the leader among reachable models and needs no executor. For a whole
+multi-file app built with tools (the agentic board), Claude Code (`opus`)
+leads, and it is the better choice. The gap between the top four HTML rows is
+about 30 Elo, small enough that a different vendor is a fair second try.
+`kimi-k3`, which led this board in mid-2026, is no longer ahead of anything
+above it. GLM, MiMo and DeepSeek are not in the visible top of either board.
 
 ### A cheap different angle
 
-When you want a second perspective more than you want raw capability:
+When you want a second perspective more than raw capability:
 
-| provider | model | $/task | why |
-|---|---|---:|---|
-| `openai-oauth` | `gpt-5.6-terra[xhigh]` | 0.055 | different tier, nearly free |
-| `openrouter` | `google/gemini-3.1-flash-lite` | 0.034 | different vendor entirely |
-| `openrouter` | `minimax/minimax-m3` | 0.125 | different architecture |
+| route | model | why |
+|---|---|---|
+| `openrouter` | `google/gemini-3.7-flash` | different vendor at flash cost (AA marks it deprecated) |
+| `openai-oauth` | `gpt-6.1-terra[high]` | different tier, light on the subscription |
+| `opencode-go` | `qwen3.8-flash`, `hy4-flash`, `step-5-preview-free` | different architectures, flat plan |
 
 ### Never consult these
 
-- **Your own family's models, from your own session.** Consulting
+- **Your own model family, from your own session.** Consulting
   `deepseek-flash` or `deepseek-v4-pro` from a DeepSeek-routed session is a
   sideways move, not an escalation — same training data, same blind spots.
-- **`-instant` aliases** (`deepseek-flash-instant`). Thinking is disabled;
-  they drop ~13 Intelligence points and exist for throughput.
-- **Non-reasoning variants of reasoning models.** `gpt-5.6-sol` with reasoning
-  off scores +0.85 Omniscience against +20.6 with `[xhigh]` — the same weights,
-  a twentyfold difference in usable knowledge.
+- **`-instant` aliases** (`deepseek-flash-instant`) and `[none]` tiers.
+  Thinking is disabled; they exist for throughput.
+- **Low effort tiers of a strong model.** GPT-6.2 Sol drops from 56 to 41 on
+  the Intelligence Index between `[xhigh]` and `[low]`. A consult at `[low]`
+  buys a weaker answer than the one you are trying to improve on.
+- **Claude Fable**, on any route (see above).
 
 ## Reading the model strings
 
 - **A bracket suffix is an effort tier and is part of the model string.**
-  `gpt-5.6-*` accepts `[low] [medium] [high] [xhigh]`; DeepSeek models accept
-  `[none] [minimal] [low] [medium] [high] [xhigh] [max]`, where `[none]` is
-  thinking-off (the same state as an `-instant` alias). No bracket means the provider's server-side default, which is
-  not necessarily its best tier.
-- **Higher effort is not monotonically better.** `gpt-5.6-sol[xhigh]` beats
-  `[high]` on Coding *and* costs a quarter as much. Never assume "more effort =
-  better answer, at a price".
+  On `openai-oauth`, gpt-6.x and gpt-5.6-sol/terra accept
+  `[low] [medium] [high] [xhigh] [max] [ultra]`; the luna models stop at
+  `[max]`. DeepSeek accepts `[none] [minimal] [low] [medium] [high] [xhigh]
+  [max]`, where `[none]` is thinking-off. GLM accepts `[low] [high] [max]`.
+  `opencode-go` models each list their own tiers.
+- **No bracket means the provider's server-side default**, which is not
+  necessarily its best tier — and on GLM the default is the deepest tier, so a
+  bracket there can only make it shallower.
+- **Higher effort is not monotonically better per unit of quota.**
+  `gpt-6.2-sol[max]` scores one point above `[xhigh]` while emitting ~1.7x the
+  tokens and taking ~1.7x as long. `[xhigh]` is the sensible consult tier on
+  the OpenAI routes; `[max]` / `[ultra]` only when it must be right and the
+  wait is acceptable.
 - **Availability differs per deployment.** `nagobot set-model --list-fallback`
   shows which providers actually have keys and credit here. You do not need to
   check first — a rejected dispatch names the usable set in its error.
-- **These numbers go stale.** Both sources are free and keyless. AA publishes
-  every configuration inside the page payload of
-  `https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index`;
-  Design Arena serves
-  `POST https://www.designarena.ai/api/leaderboard {"arenaType":"models","category":"allcategories"}`.
+- **These numbers go stale.** Artificial Analysis publishes each model's
+  per-effort Intelligence Index and its Omniscience accuracy and
+  non-hallucination rate at `https://artificialanalysis.ai/models/<model>`
+  (e.g. `gpt-6-2-astra`). Design Arena's boards are at
+  `https://intelligence.ai/leaderboard/code/code` (HTML) and
+  `https://intelligence.ai/leaderboard/code/fullstack` (agentic); the old
+  `designarena.ai` addresses redirect there.
 
 ## When to consult
 
@@ -272,7 +337,7 @@ not end the turn, so the note and the dispatch can go in either order:
 Let me double-check this properly — one moment.
 dispatch(sends=[{
   to: "subagent",
-  params: {agent: "general", task_id: "consult-tax-rule", provider: "openai-oauth", model: "gpt-5.6-sol[xhigh]"},
+  params: {agent: "general", task_id: "consult-tax-rule", provider: "openai-oauth", model: "gpt-6.2-astra[xhigh]"},
   body: "..."
 }])
 ```
@@ -280,33 +345,37 @@ dispatch(sends=[{
 ## Examples
 
 ```
-# A factual question you are not certain about — route to the knowledge leader,
-# and ask for uncertainty rather than a confident guess
+# A factual question you are not certain about — the best native knowledge
+# route, asking for uncertainty rather than a confident guess. Where the
+# dispatch tool lists an Antigravity executor, the same body can go to
+# {task_id: "consult-visa", executor: "antigravity", model: "gemini-4-neon-high"}
 dispatch(sends=[{
   to: "subagent",
-  params: {agent: "general", task_id: "consult-visa", provider: "openai-oauth", model: "gpt-5.6-sol[xhigh]"},
+  params: {agent: "general", task_id: "consult-visa", provider: "openai-oauth", model: "gpt-6.2-astra[xhigh]"},
   body: "Question: as of mid-2026, does a Chinese passport holder need a visa in advance for a 7-day tourist trip to Georgia (the country), and what is the maximum visa-free stay if not?\n\nWhat I believe but am not sure of: visa-free for one year.\n\nIf the rule changed recently, or you are not confident, say so explicitly instead of guessing. I need the answer plus how sure you are."
 }])
 
-# User is unhappy after two attempts — different architecture, full history included
+# User is unhappy after two attempts — a different vendor through an executor,
+# full history included (needs an executor this session may use)
 dispatch(sends=[{
   to: "subagent",
-  params: {agent: "general", task_id: "consult-retry", provider: "moonshot-cn", model: "kimi-k3"},
+  params: {task_id: "consult-retry", executor: "claude", model: "opus"},
   body: "A user asked: <verbatim question>.\n\nI answered twice and both were rejected.\nAttempt 1: <paste> — they said it missed the point about X.\nAttempt 2: <paste> — they said it was too generic.\n\nContext they gave: <paste everything relevant>.\n\nWhat I need: what is the question actually asking that I keep missing, and a concrete answer to it."
 }])
 
-# Generating a page — Design Arena leader, not the reasoning leader
+# Generating a page — the reachable Design Arena HTML leader
 dispatch(sends=[{
   to: "subagent",
-  params: {agent: "general", task_id: "consult-dashboard", provider: "moonshot-cn", model: "kimi-k3"},
+  params: {agent: "general", task_id: "consult-dashboard", provider: "openai-oauth", model: "gpt-6.2-sol[xhigh]"},
   body: "Produce one self-contained HTML dashboard for <data pasted in full>. Dark mode, no external assets, must render standalone in a browser. Return the complete file and nothing else."
 }])
 
-# Two independent questions — parallel, distinct task_ids
+# Two independent questions — parallel, distinct task_ids, one native and one
+# on an executor
 dispatch(sends=[
-  {to: "subagent", params: {agent: "general", task_id: "consult-a", provider: "openai-oauth", model: "gpt-5.6-sol[xhigh]"},
+  {to: "subagent", params: {agent: "general", task_id: "consult-a", provider: "openai-oauth", model: "gpt-6.2-astra[xhigh]"},
    body: "<full self-contained question A>"},
-  {to: "subagent", params: {agent: "general", task_id: "consult-b", provider: "moonshot-cn", model: "kimi-k3"},
+  {to: "subagent", params: {task_id: "consult-b", executor: "antigravity", model: "gemini-4-neon-high"},
    body: "<full self-contained question B>"}
 ])
 ```
