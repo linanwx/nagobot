@@ -60,7 +60,7 @@ providers:
 
 When using `deepseek/deepseek-v4.1-flash`, provider routing to DeepSeek is applied automatically.
 
-OpenCode Go (Haiku / Qwen / GLM / DeepSeek / Step / Hy4):
+OpenCode Go (Haiku / Qwen / GLM / DeepSeek / Kimi / MiniMax / MiMo / Step / Hy4):
 
 ```yaml
 thread:
@@ -73,9 +73,10 @@ providers:
     # apiBase: https://opencode.ai/zen/go/v1 # optional
 ```
 
-Supported models: `claude-haiku-5-5`, `glm-5.3-flash`, `glm-5.3`,
-`deepseek-v4.1-flash`, `deepseek-v4-pro`, `qwen3.8-flash`, `step-5-preview-free`,
-and `hy4-flash`.
+Supported models: `claude-haiku-5-5`, `glm-5.3-flash`, `glm-5.3`, `glm-5.4`,
+`deepseek-v4.1-flash`, `deepseek-v4-pro`, `qwen3.8-flash`, `qwen4-max`,
+`kimi-k3.1-pro`, `minimax-m4`, `minimax-m3.1-flash`, `mimo-v2.6-pro`,
+`mimo-v2.6-flash`, `step-5`, `hy4`, and `hy4-flash`.
 Haiku supports `[low]`, `[medium]`, `[high]`, `[xhigh]`, and `[max]`, for example
 `claude-haiku-5-5[low]`. Its effort uses `output_config.effort` on the Go
 Messages endpoint, with its own `x-api-key` authentication. It uses adaptive
@@ -83,40 +84,51 @@ thinking and preserves signed thinking blocks, including blocks with empty
 thinking text. Binding mismatch controls let the service drop a stale block
 after prompt changes or compression. No sampling parameters are sent.
 
-Qwen3.8 Flash uses the Go `/messages` endpoint with `x-api-key`, independently
-of Haiku's adaptive-thinking policy. It supports `[none]`, `[low]`, `[medium]`,
-and `[xhigh]`. The bare model enables thinking and omits effort to preserve the
+Qwen3.8 Flash and Qwen4 Max use the Go `/messages` endpoint with `x-api-key`, independently
+of Haiku's adaptive-thinking policy. Qwen3.8 Flash supports `[none]`, `[low]`, `[medium]`,
+and `[xhigh]`; Qwen4 Max `[none]`, `[low]`, `[high]` and `[xhigh]`. The bare model enables thinking and omits effort to preserve the
 server default; `[none]` disables thinking. Other suffixes use
 `output_config.effort`. No fixed thinking budget, adaptive thinking, binding
 controls or Haiku beta header is sent. Unsigned Qwen thinking is streamed and
 replayed on tool continuation. See the [Go model catalog](https://github.com/anomalyco/models.dev/blob/dev/providers/opencode-go/models/qwen3.8-flash.toml)
 and [Messages protocol](https://help.aliyun.com/en/model-studio/anthropic-api-messages).
 
-GLM and DeepSeek Flash support `[low]`, `[high]`, and `[max]`
+GLM (5.3, 5.3 Flash, 5.4) and DeepSeek Flash support `[low]`, `[high]`, and `[max]`
 reasoning effort suffixes, for example `deepseek-v4.1-flash[max]`; DeepSeek Pro
 supports `[high]` and `[max]`. A bare model id leaves effort at the server
 default. Requests use the gateway's standard `reasoning_effort` parameter;
 native `thinking` / `clear_thinking` fields are omitted because some Go
 upstreams reject them. GLM uses temperature 1 and DeepSeek omits temperature.
-Step 5 Preview Free uses `/chat/completions` with Bearer authentication and
-supports `[low]`, `[medium]`, and `[high]` through `reasoning_effort`. A bare
-model omits effort. The exact `step-5-preview-free` id is sent to Go; it is not
+Step 5 uses `/chat/completions` with Bearer authentication and
+supports `[low]` through `[max]` through `reasoning_effort`. A bare
+model omits effort. The exact `step-5` id is sent to Go; it is not
 rewritten to the native StepFun model id. Reasoning is replayed through
 `reasoning_content`, and no native thinking extension or temperature is sent.
 The Go route's output limit is 65,536 tokens; larger configured limits are
-capped at that value. See the [Go model catalog](https://github.com/anomalyco/models.dev/blob/dev/providers/opencode-go/models/step-5-preview-free.toml).
-Hy4 flash (Tencent) uses the same Chat Completions path with the exact
-`hy4-flash` id. It supports `[none]` and `[high]` through `reasoning_effort`, the
+capped at that value. The free `step-5-preview-free` route it replaced is not registered.
+Hy4 and Hy4 flash (Tencent) use the same Chat Completions path with the exact
+`hy4` / `hy4-flash` ids. It supports `[none]` and `[high]` through `reasoning_effort`, the
 two values Tencent TokenHub accepts; a bare model omits effort. No native
 thinking extension or temperature is sent. Its output is capped at the model's
 65,536 tokens. The free `hy4-flash-free` route it replaced was withdrawn by Go on
 2026-11-30 and is not registered. See the [Go model catalog](https://github.com/anomalyco/models.dev/blob/dev/providers/opencode-go/models/hy4-flash.toml).
 
-Every model except Hy4 registers a 1,000,000-token context window. Hy4 registers
-983,040, its max input (the model's full context is 1,048,576 including output).
-All are still capped by `thread.contextWindowTokens`. Image input is enabled for
-`claude-haiku-5-5`, `qwen3.8-flash`, `glm-5.3-flash`, `deepseek-v4.1-flash`,
-`step-5-preview-free`, and `hy4-flash`.
+Kimi K3.1 Pro registers no effort variants: the Go route accepted an invented
+`reasoning_effort` value with HTTP 200 (measured 2026-12-12), so a tier there
+would be ignored silently. MiniMax M4 / M3.1 Flash take `[low]` through `[max]`,
+but every named tier below max gave zero reasoning on most tool-calling turns
+in the same measurement, so use the bare id. MiMo V2.6 takes `[none]` through
+`[high]`; the flash model reasons only when a tier is named (bare: 0 reasoning
+tokens), the pro model reasons either way. GLM-5.4 behaves like 5.3: `[high]`
+gives about zero reasoning on tool turns, so the bare id (vendor default `max`)
+is the one to use.
+
+Kimi K3.1 Pro and MiMo V2.6 register a 1,048,576-token window, Hy4 983,040 (its
+max input), every other model 1,000,000. All are still capped by
+`thread.contextWindowTokens`. Image input is enabled for every model except
+`glm-5.3`, `glm-5.4` and `deepseek-v4-pro`. GLM-5.4 is documented as multimodal,
+but on every route it answered a solid-red test image with the wrong color or
+said it saw no image (measured 2026-12-12), so it is registered text-only.
 
 Configure with `nagobot set-provider-key --provider opencode-go --api-key YOUR_KEY`,
 then `nagobot set-model --default --provider opencode-go --model glm-5.3-flash`.
