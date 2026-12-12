@@ -80,8 +80,9 @@ actually knows, *netted against how often it states falsehoods with
 confidence*. Near zero or negative means the model's confident-wrong answers
 cancel out (or outweigh) its correct ones.
 
-Snapshot of **2026-12-11**, at each model's measured setting (max, or xhigh
-for Gemini 4). AA's model pages publish accuracy and non-hallucination rate;
+Snapshot of **2026-12-12**, at each model's measured setting (max, or xhigh
+for Gemini 4; GPT-6.3 Astra's score was published only for its persistent
+mode). AA's model pages publish accuracy and non-hallucination rate;
 the score here is accuracy − (1 − accuracy) × hallucination rate, computed
 from those. Rows marked \* could not be checked on AA's own pages and come
 from a third-party mirror of AA's data, which matched every row that could be
@@ -93,19 +94,24 @@ checked to within 0.1.
 | GPT-6.2 Astra | +50.0 | `openai-oauth` |
 | Claude Opus 5.5 | +48.1 | executor (Claude Code) |
 | Gemini 4 Hydrogen | +46.3 | executor (Antigravity) |
+| GPT-6.3 Astra | +43.8 (persistent mode) | `openai-oauth` / `openai` |
 | GPT-6.1 Sol | +42.0 | `openai-oauth` |
 | GPT-6.2 Sol | +40.4 | `openai-oauth` |
+| Step 5 | +32.1 | `opencode-go` (`step-5`) |
+| Kimi K3.1 Pro | +29.9 | `moonshot-cn` / `moonshot-global` / `openrouter` / `opencode-go` |
 | GPT-6.1 Terra | +29.6 | `openai-oauth` |
+| Qwen4 Max | +27.7 | `opencode-go` (`qwen4-max`) |
 | GPT-5.6 Sol | +22.0\* | `openai` (API key; gone from `openai-oauth`) |
 | Kimi K3 | +19.7\* | `moonshot-cn` / `moonshot-global` |
-| Step 5 Preview | +16.4\* | `opencode-go` (`step-5-preview-free`) |
+| GLM-5.4 | +17.2 | `zhipu-cn` / `zhipu-global` / `openrouter` / `opencode-go` |
+| MiniMax-M4 | +16.4 | `openrouter` / `opencode-go` |
 | Claude Haiku 5.5 | +12.3 | `opencode-go` |
 | GLM-5.3 | +6.0 | `zhipu-cn` / `zhipu-global` / `opencode-go` |
-| Hy4 | +5.4\* | `opencode-go` (`hy4-flash`) |
-| MiMo-V2.5-Pro | +3.3\* | `openrouter` |
+| Hy4 | +5.4 | `opencode-go` (`hy4`) |
 | DeepSeek V4.1 Flash | +0.9\* | `deepseek` / `opencode-go` / `openrouter` |
 | DeepSeek V4 Pro | +0.8\* | `deepseek` / `opencode-go` |
 | GPT-5.6 Terra | +0.1\* | `openai` (API key; gone from `openai-oauth`) |
+| MiMo-V2.6-Pro | **−4.5** | `openrouter` / `opencode-go` |
 | MiniMax-M3 | **−5.5** | `openrouter` |
 | GPT-6 Luna | **−8.3**\* | `openai-oauth` |
 | GPT-5.6 Luna | **−10.3**\* | `openai-oauth` |
@@ -117,8 +123,10 @@ your most likely failure is not "I don't know" — it is a fluent, wrong,
 confident answer. That is the exact situation this skill exists for, and the
 swing from the bottom of the table to the top is over 60 points.
 
-AA now lists Gemini 3.7 Flash as deprecated, and its Kimi K3 page shows only
-a low-effort run (−1.7); treat both rows as the least certain in the table.
+AA's Kimi K3 page shows only a low-effort run (−1.7), so treat that row as
+the least certain in the table. GPT-6.3 Astra's knowledge score comes from its
+persistent mode, which this bot does not use; at the efforts reachable here it
+is not shown to know more than GPT-6.2 Astra, so 6.2 stays the facts pick.
 
 Claude Fable tops this board and is deliberately absent from it: this project
 does not adapt to Fable (too expensive), so do not route a consult to it, on
@@ -145,8 +153,8 @@ Antigravity first where this session can use it. Otherwise
 when you want a different vendor's answer to set against one you already have.
 
 **Do not consult GLM, MiniMax, MiMo or DeepSeek for facts.** They score at or
-below +6 despite respectable reasoning scores — strong at thinking, weak at
-remembering.
+below +17 despite respectable reasoning scores — strong at thinking, weak at
+remembering. MiMo-V2.6-Pro is below zero.
 
 ### Complex reasoning, analysis, algorithms, code
 
@@ -154,14 +162,18 @@ AA Intelligence Index, from AA's own model pages (same snapshot):
 
 | route | model | Intelligence |
 |---|---|---:|
+| `openai-oauth` | `gpt-6.3-astra[max]` | 64 |
 | executor `antigravity` | `gemini-4-neon-high` | 60 (62 at xhigh) |
+| `openai-oauth` | `gpt-6.3-astra[xhigh]` | 62 |
 | `openai-oauth` | `gpt-6.2-astra[xhigh]` | 62 |
 | executor `claude` | `opus` | 58 at xhigh, 59 at max |
 | `openai-oauth` | `gpt-6.2-sol[xhigh]` | 56 |
 | `openai-oauth` | `gpt-6.1-sol[xhigh]` | 52 |
 
-Antigravity first where this session can use it; otherwise
-`gpt-6.2-astra[xhigh]`, which is as strong and is the best native route.
+`gpt-6.3-astra[xhigh]` is the best native route and as strong as Antigravity;
+`gpt-6.3-astra[max]` is the strongest model reachable here at all, for when it
+must be right and the wait is acceptable. Antigravity first where this session
+can use it and you want to spare the subscription.
 Claude Code (`opus`) when you want a second opinion from a different vendor
 rather than a louder version of the same reasoning. For a code question about a
 real repository on this machine, Codex or Claude Code with `cwd` set to that
@@ -173,24 +185,28 @@ external-executor guidance applies.
 
 Design Arena (now served at intelligence.ai) ranks models by blind human votes
 on generated output. This is the one category where the knowledge and
-reasoning order does not carry over. Snapshot of **2026-12-11**:
+reasoning order does not carry over. Snapshot of **2026-12-12**:
 
 | route | model | HTML Elo | Fullstack (agentic) Elo |
 |---|---|---:|---:|
-| `openai-oauth` | `gpt-6.2-sol[xhigh]` | **1460** | — |
-| `openai-oauth` | `gpt-6.2-astra[xhigh]` | 1441 | 1427 |
-| executor `claude` | `opus` | 1439 | **1445** |
-| executor `antigravity` | `gemini-4-neon-high` | 1432 | 1383 |
-| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 1412 | 1304 |
-| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 1409 | 1360 |
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | **1459** | — |
+| `openai-oauth` | `gpt-6-astra[xhigh]` | 1450 | 1399 |
+| `openai-oauth` | `gpt-6.2-astra[max]` | 1441 | 1428 |
+| executor `claude` | `opus` | 1439 | **1444** |
+| executor `antigravity` | `gemini-4-neon-high` | 1432 | 1385 |
+| `opencode-go` | `qwen4-max` | 1425 | — |
+| `openrouter` / `opencode-go` | `minimax-m4` | 1412 | — |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 1412 | — |
+| `moonshot-*` / `openrouter` / `opencode-go` | `kimi-k3.1-pro` | — | 1389 |
+| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 1409 | 1359 |
 
 For a single self-contained page (the HTML board), `gpt-6.2-sol[xhigh]` first:
 it is the leader among reachable models and needs no executor. For a whole
 multi-file app built with tools (the agentic board), Claude Code (`opus`)
-leads, and it is the better choice. The gap between the top four HTML rows is
-about 30 Elo, small enough that a different vendor is a fair second try.
-`kimi-k3`, which led this board in mid-2026, is no longer ahead of anything
-above it. GLM, MiMo and DeepSeek are not in the visible top of either board.
+leads, and it is the better choice. The gap between the top five HTML rows is
+under 30 Elo, small enough that a different vendor is a fair second try.
+GPT-6.3 Astra is not on either board yet. GLM, MiMo and DeepSeek are not in the
+visible top of either board.
 
 ### A cheap different angle
 
@@ -200,7 +216,7 @@ When you want a second perspective more than raw capability:
 |---|---|---|
 | `openrouter` | `google/gemini-3.8-flash` | different vendor at flash cost (not yet scored above) |
 | `openai-oauth` | `gpt-6.1-terra[high]` | different tier, light on the subscription |
-| `opencode-go` | `qwen3.8-flash`, `hy4-flash`, `step-5-preview-free` | different architectures, flat plan |
+| `opencode-go` | `step-5`, `qwen3.8-flash`, `hy4-flash` | different architectures, flat plan |
 
 ### Never consult these
 
@@ -210,16 +226,20 @@ When you want a second perspective more than raw capability:
 - **`-instant` aliases** (`deepseek-flash-instant`) and `[none]` tiers.
   Thinking is disabled; they exist for throughput.
 - **Low effort tiers of a strong model.** GPT-6.2 Sol drops from 56 to 41 on
-  the Intelligence Index between `[xhigh]` and `[low]`. A consult at `[low]`
-  buys a weaker answer than the one you are trying to improve on.
+  the Intelligence Index between `[xhigh]` and `[low]`, GPT-6.3 Astra from 62
+  to 43. A consult at `[low]` buys a weaker answer than the one you are trying
+  to improve on. The reverse is legitimate: a session running on
+  `gpt-6.3-astra[low]` may consult `gpt-6.3-astra[xhigh]` for a reasoning
+  problem, since the extra thinking is the whole gain. For a fact it is the
+  same knowledge, so go to another vendor instead.
 - **Claude Fable**, on any route (see above).
 
 ## Reading the model strings
 
 - **A bracket suffix is an effort tier and is part of the model string.**
   On `openai-oauth`, gpt-6.x accept
-  `[low] [medium] [high] [xhigh] [max] [ultra]`; the luna models stop at
-  `[max]`. DeepSeek accepts `[none] [minimal] [low] [medium] [high] [xhigh]
+  `[low] [medium] [high] [xhigh] [max] [ultra]`; the luna models and
+  `gpt-6.3-astra` stop at `[max]`. DeepSeek accepts `[none] [minimal] [low] [medium] [high] [xhigh]
   [max]`, where `[none]` is thinking-off. GLM accepts `[low] [high] [max]`.
   `opencode-go` models each list their own tiers.
 - **No bracket means the provider's server-side default**, which is not
@@ -227,7 +247,7 @@ When you want a second perspective more than raw capability:
   bracket there can only make it shallower.
 - **Higher effort is not monotonically better per unit of quota.**
   `gpt-6.2-sol[max]` scores one point above `[xhigh]` while emitting ~1.7x the
-  tokens and taking ~1.7x as long. `[xhigh]` is the sensible consult tier on
+  tokens and taking ~1.7x as long; `gpt-6.3-astra[max]` two points above. `[xhigh]` is the sensible consult tier on
   the OpenAI routes; `[max]` / `[ultra]` only when it must be right and the
   wait is acceptable.
 - **Availability differs per deployment.** `nagobot set-model --list-fallback`
