@@ -159,13 +159,13 @@ RUN mkdir -p /root/.playwright && printf '%s\n' \
 # data mount, and the entrypoint links ~/.gemini (agy has no home override)
 # there too, so a login survives `docker compose pull`. See
 # docs/external-executors.md for how to log each one in.
-ARG AGY_URL_AMD64=pending \
-    AGY_SHA512_AMD64=pending \
-    AGY_URL_ARM64=pending \
-    AGY_SHA512_ARM64=pending
-ENV CLAUDE_CODE_VERSION=2.1.337 \
-    CODEX_VERSION=0.174.0 \
-    AGY_VERSION=pending \
+ARG AGY_URL_AMD64=https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz \
+    AGY_SHA512_AMD64=c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26 \
+    AGY_URL_ARM64=https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-arm/cli_linux_arm64.tar.gz \
+    AGY_SHA512_ARM64=040fbdca9f8baac95744e03d5861229745861d694ef59c5c52d24b9fc430e31f99f3a355debac8692dde8a9f260e2a85842c9611d0df4dc52cf92149b3ec1b3b
+ENV CLAUDE_CODE_VERSION=2.1.341 \
+    CODEX_VERSION=0.177.3 \
+    AGY_VERSION=1.5.29 \
     DISABLE_AUTOUPDATER=1 \
     AGY_CLI_DISABLE_AUTO_UPDATE=1 \
     CLAUDE_CONFIG_DIR=/root/.nagobot/agents/claude \
