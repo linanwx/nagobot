@@ -22,6 +22,7 @@ const (
 const (
 	glm53Model      = "glm-5.3"
 	glm53FlashModel = "glm-5.3-flash"
+	glm54Model      = "glm-5.4"
 	glm53Window     = 1000000
 )
 
@@ -59,8 +60,19 @@ func zhipuWithEffortVariants(models []string, base ...string) []string {
 // file) and is the only GLM registered as vision-capable. Video and file input
 // have no marker in this codebase, so only images actually reach it — the
 // registration claims exactly what the media pipeline can deliver.
+//
+// glm-5.4 (2026-11-23) has the same 1M window, the same three-tier enum and
+// the same max default as 5.3, at glm-5.3's price, and the same tool-turn
+// behaviour: measured 2026-12-12, [high] gave 0 reasoning tokens on every
+// tool-calling turn on both native routes, against 18-31 with no field. It is
+// documented as multimodal but is NOT registered for vision: asked the colour
+// of a solid red PNG, it answered "Teal" on zhipu-cn, "Black" on openrouter and
+// opencode-go, and said it saw no image on zhipu-global, while every other
+// model probed in the same run answered "Red". A vision registration that
+// returns confident wrong answers is worse than one that delegates to
+// imagereader.
 func init() {
-	base := []string{glm53Model, glm53FlashModel}
+	base := []string{glm53Model, glm53FlashModel, glm54Model}
 	models := zhipuWithEffortVariants(slices.Clone(base), base...)
 	vision := zhipuWithEffortVariants([]string{glm53FlashModel}, glm53FlashModel)
 	windows := map[string]int{}
@@ -118,7 +130,7 @@ func zhipuThinkingEnabled(modelType string) bool {
 	// both.
 	base, _ := parseModelEffort(strings.TrimSpace(modelType))
 	switch base {
-	case glm53Model, glm53FlashModel:
+	case glm53Model, glm53FlashModel, glm54Model:
 		return true
 	}
 	return false

@@ -14,8 +14,13 @@ import (
 )
 
 func TestOpenCodeGoQwenToolLoop(t *testing.T) {
-	for _, effort := range []string{"", "none", "low", "medium", "xhigh"} {
-		t.Run("effort="+effort, func(t *testing.T) {
+	for _, tc := range []struct{ base, effort string }{
+		{"qwen3.8-flash", ""}, {"qwen3.8-flash", "none"}, {"qwen3.8-flash", "low"},
+		{"qwen3.8-flash", "medium"}, {"qwen3.8-flash", "xhigh"},
+		{"qwen4-max", ""}, {"qwen4-max", "none"}, {"qwen4-max", "high"},
+	} {
+		base, effort := tc.base, tc.effort
+		t.Run(base+" effort="+effort, func(t *testing.T) {
 			turn := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				turn++
@@ -36,7 +41,7 @@ func TestOpenCodeGoQwenToolLoop(t *testing.T) {
 				if effort == "none" {
 					wantThinking = "disabled"
 				}
-				if len(thinking) != 1 || thinking["type"] != wantThinking || body["model"] != "qwen3.8-flash" || body["system"] != "system" || body["max_tokens"] != float64(2048) || body["stream"] != true {
+				if len(thinking) != 1 || thinking["type"] != wantThinking || body["model"] != base || body["system"] != "system" || body["max_tokens"] != float64(2048) || body["stream"] != true {
 					t.Errorf("Qwen policy: %+v", body)
 				}
 				if effort == "" || effort == "none" {
@@ -94,7 +99,7 @@ func TestOpenCodeGoQwenToolLoop(t *testing.T) {
 			defer server.Close()
 			t.Setenv("OPENCODE_GO_API_KEY", "go-key")
 			t.Setenv("OPENCODE_GO_API_BASE", server.URL+"/v1")
-			model := "qwen3.8-flash"
+			model := base
 			if effort != "" {
 				model += "[" + effort + "]"
 			}
@@ -142,7 +147,7 @@ func TestOpenCodeGoQwenToolLoop(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp, err = result.Wait()
-			if err != nil || resp.Content != "42" || resp.ModelLabel != "qwen3.8-flash" || resp.ProviderLabel != "opencode-go" {
+			if err != nil || resp.Content != "42" || resp.ModelLabel != base || resp.ProviderLabel != "opencode-go" {
 				t.Fatalf("continuation: %+v %v", resp, err)
 			}
 		})

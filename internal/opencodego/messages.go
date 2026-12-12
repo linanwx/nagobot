@@ -49,7 +49,7 @@ func messagesRequest(req Request) (messagesWireRequest, error) {
 	if req.Effort != "" {
 		result.OutputConfig = &messagesOutputConfig{Effort: req.Effort}
 	}
-	if req.Model == "qwen3.8-flash" {
+	if isQwen(req.Model) {
 		// Qwen's Messages protocol uses enabled/disabled, not Haiku's adaptive
 		// thinking or signed block binding. Effort avoids a fixed thinking budget
 		// consuming nearly all of max_tokens and truncating the actual answer.
@@ -91,10 +91,10 @@ func messagesRequest(req Request) (messagesWireRequest, error) {
 			if role != "user" && role != "assistant" {
 				return result, fmt.Errorf("unsupported OpenCode Go Messages role %q", role)
 			}
-			if role == "assistant" && req.Model == "qwen3.8-flash" && message.ReasoningContent != "" {
+			if role == "assistant" && isQwen(req.Model) && message.ReasoningContent != "" {
 				content = append(content, block(map[string]string{"type": "thinking", "thinking": message.ReasoningContent, "signature": ""}))
 			}
-			if role == "assistant" && req.Model != "qwen3.8-flash" && len(message.ReasoningDetails) > 0 {
+			if role == "assistant" && !isQwen(req.Model) && len(message.ReasoningDetails) > 0 {
 				var blocks []json.RawMessage
 				if err := json.Unmarshal(message.ReasoningDetails, &blocks); err != nil {
 					return result, fmt.Errorf("decode OpenCode Go signed reasoning: %w", err)
@@ -315,7 +315,7 @@ func readMessages(r io.Reader, emit func(Delta), model string) (*Response, error
 			if current.fields["type"] == "thinking" {
 				current.fields["thinking"], current.fields["signature"] = current.thinking.String(), current.signature.String()
 			}
-			if model == "qwen3.8-flash" {
+			if isQwen(model) {
 				// Qwen emits unsigned thinking. ReasoningContent already holds it;
 				// do not treat it as Haiku's opaque signed history.
 				continue
