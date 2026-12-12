@@ -63,7 +63,7 @@ func chatRequest(req Request) (chatWireRequest, error) {
 			pendingImages = nil
 		}
 	}
-	for _, message := range req.Messages {
+	for _, message := range joinLeadingSystems(req.Messages) {
 		switch message.Role {
 		case "system", "user", "assistant":
 			flushImages()
@@ -229,4 +229,27 @@ func readChat(r io.Reader, emit func(Delta)) (*Response, error) {
 func validToolInput(arguments string) bool {
 	var input map[string]json.RawMessage
 	return json.Unmarshal([]byte(arguments), &input) == nil && input != nil
+}
+
+// joinLeadingSystems folds the leading system messages (a static and a
+// dynamic system prompt) into one, joined the way the thread joins them, so a
+// chat template that accepts a single leading system message sees one and the
+// bytes match a single-string prompt.
+func joinLeadingSystems(messages []Message) []Message {
+	n := 0
+	for n < len(messages) && messages[n].Role == "system" {
+		n++
+	}
+	if n < 2 {
+		return messages
+	}
+	texts := make([]string, 0, n)
+	for _, m := range messages[:n] {
+		if strings.TrimSpace(m.Content) != "" {
+			texts = append(texts, m.Content)
+		}
+	}
+	out := make([]Message, 0, len(messages)-n+1)
+	out = append(out, Message{Role: "system", Content: strings.Join(texts, "\n\n")})
+	return append(out, messages[n:]...)
 }

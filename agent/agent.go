@@ -47,46 +47,99 @@ func (a *Agent) Set(key string, value any) *Agent {
 	return a
 }
 
-// Build constructs the final prompt via a 4-stage pipeline:
+// Prompt is a built system prompt split by how often its text changes.
+//
+// Static is the agent template, the core sections and GLOBAL.md: it changes
+// only when a template or a deployment-wide instruction is edited, so it is
+// byte-identical across turns, sessions and days. Dynamic is everything that
+// moves on its own: the date and calendar, world and people knowledge, the
+// session summaries, and the per-session sections (USER.md, memory index,
+// clarify, file-track, heartbeat). Every provider caches by prefix, so the
+// split is what keeps a nightly USER.md edit or a date rollover from
+// invalidating the static part as well; see "Prompt layout and caching" in
+// CLAUDE.md.
+type Prompt struct {
+	Static  string
+	Dynamic string
+}
+
+// Joined renders the prompt as one string, static first. It is the text a
+// provider that receives a single system message sees, byte for byte.
+func (p Prompt) Joined() string {
+	switch {
+	case strings.TrimSpace(p.Dynamic) == "":
+		return p.Static
+	case strings.TrimSpace(p.Static) == "":
+		return p.Dynamic
+	}
+	return p.Static + "\n\n" + p.Dynamic
+}
+
+// Build returns the whole system prompt as one string (BuildParts joined).
+func (a *Agent) Build() string {
+	return a.BuildParts().Joined()
+}
+
+// BuildParts constructs the system prompt in two parts:
+//
+// Static:
 //  1. Agent personality (read template)
 //  2. Core sections (auto-append from SectionRegistry)
-//  3. Per-session sections (append those declared in frontmatter Sections)
-//  4. Resolve all remaining placeholders
-func (a *Agent) Build() string {
+//  3. GLOBAL.md
+//
+// Dynamic, least volatile first:
+//  4. Current date and calendar
+//  5. World knowledge, people knowledge, active-session summaries
+//  6. Per-session sections (those declared in frontmatter Sections)
+//
+// Placeholders are resolved in both parts afterwards.
+func (a *Agent) BuildParts() Prompt {
 	if a == nil {
-		return ""
+		return Prompt{}
 	}
 
 	// ── Stage 1: Agent personality ──
 	body := a.readTemplate()
 	agentHeader := fmt.Sprintf("---\ntype: agent_identity\nfile_path: %s\nprompt: %s\n---", a.templatePath(), promptHeaderAgentIdentity.Text())
-	prompt := agentHeader + "\n\n" + strings.TrimSpace(body)
+	static := agentHeader + "\n\n" + strings.TrimSpace(body)
 
 	// ── Stage 2: Core sections (unconditional auto-append) ──
 	if a.sections != nil {
 		a.sections.Reload()
 		if a.sections.Count() > 0 {
 			coreHeader := "---\ntype: core_mechanism\nfile_path: internal\nprompt: " + promptHeaderCoreMechanism.Text() + "\n---"
-			prompt = strings.TrimSpace(prompt) + "\n\n" + coreHeader + "\n\n" + a.sections.Assemble()
+			static = strings.TrimSpace(static) + "\n\n" + coreHeader + "\n\n" + a.sections.Assemble()
 		}
 	}
 
-	// ── Stage 3: File-backed blocks (own YAML header with file path) ──
+	// ── Stage 3: Global instruction — user-editable, never overwritten by
+	// onboard --sync. Deployment-wide and rarely edited, so it is static. ──
 	if a.workspace != "" {
-		// World Knowledge — written by cron, updated periodically.
-		wkContent := buildWorldKnowledge(a.workspace)
-		if wkContent != "" {
-			wkPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "world_knowledge.md"))
-			wkHeader := fmt.Sprintf("---\ntype: world_knowledge\nfile_path: %s\nprompt: %s\n---", wkPath, promptHeaderWorldKnowledge.Text())
-			prompt += "\n\n" + wkHeader + "\n\n" + wkContent
-		}
-
-		// Global instruction — user-editable, never overwritten by onboard --sync.
-		globalContent := buildGlobal(a.workspace)
-		if globalContent != "" {
+		if globalContent := buildGlobal(a.workspace); globalContent != "" {
 			globalPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "GLOBAL.md"))
 			globalHeader := fmt.Sprintf("---\ntype: global_instruction\nfile_path: %s\nprompt: %s\n---", globalPath, promptHeaderGlobalInstruction.Text())
-			prompt += "\n\n" + globalHeader + "\n\n" + globalContent
+			static += "\n\n" + globalHeader + "\n\n" + globalContent
+		}
+	}
+
+	now := time.Now()
+	if a.loc != nil {
+		now = now.In(a.loc)
+	}
+
+	// ── Stage 4: Current date. It used to sit in the first core section,
+	// which made every midnight rewrite the prompt from that point on. ──
+	var dyn []string
+	dyn = append(dyn, "---\ntype: current_context\nfile_path: internal\nprompt: "+promptHeaderCurrentContext.Text()+"\n---\n\n"+
+		"- Date: "+now.Format(dateLayout)+"\n- Calendar:\n"+formatCalendar(now))
+
+	// ── Stage 5: Deployment-wide blocks rewritten by nightly jobs ──
+	if a.workspace != "" {
+		// World Knowledge — written by cron, updated periodically.
+		if wkContent := buildWorldKnowledge(a.workspace); wkContent != "" {
+			wkPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "world_knowledge.md"))
+			wkHeader := fmt.Sprintf("---\ntype: world_knowledge\nfile_path: %s\nprompt: %s\n---", wkPath, promptHeaderWorldKnowledge.Text())
+			dyn = append(dyn, wkHeader+"\n\n"+wkContent)
 		}
 
 		// People Knowledge — cross-session, time-sensitive knowledge about people
@@ -94,19 +147,24 @@ func (a *Agent) Build() string {
 		// the people-knowledge cron. Injected for any agent that grounds on the
 		// user's world (declares user_memory_section): the agents that read
 		// USER.md to disambiguate and personalize — soul, search, the media
-		// previewers, pre-think — benefit from knowing who the people are too.
+		// previewers — benefit from knowing who the people are too.
 		// Tool/cron agents without user memory are left clean.
 		if a.declaresSection(SectionUserMemory) {
-			pkContent := buildPeopleKnowledge(a.workspace)
-			if pkContent != "" {
+			if pkContent := buildPeopleKnowledge(a.workspace); pkContent != "" {
 				pkPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "people_knowledge.md"))
 				pkHeader := fmt.Sprintf("---\ntype: people_knowledge\nfile_path: %s\nprompt: %s\n---", pkPath, promptHeaderPeopleKnowledge.Text())
-				prompt += "\n\n" + pkHeader + "\n\n" + pkContent
+				dyn = append(dyn, pkHeader+"\n\n"+pkContent)
 			}
 		}
+
+		// Active sessions — one line per session, rewritten whenever any
+		// session's dream updates its summary.
+		ssPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "sessions_summary.json"))
+		ssHeader := fmt.Sprintf("---\ntype: active_sessions\nfile_path: %s\nprompt: %s\n---", ssPath, promptHeaderActiveSessions.Text())
+		dyn = append(dyn, ssHeader+"\n\n"+buildSessionsSummary(a.workspace))
 	}
 
-	// ── Stage 4: Per-session sections (frontmatter opt-in) ──
+	// ── Stage 6: Per-session sections (frontmatter opt-in) ──
 	var consumed map[string]bool
 	if len(a.meta.Sections) > 0 {
 		consumed = make(map[string]bool, len(a.meta.Sections))
@@ -114,23 +172,32 @@ func (a *Agent) Build() string {
 			if val, ok := a.vars[name]; ok {
 				formatted := formatVar(val)
 				if strings.TrimSpace(formatted) != "" {
-					prompt += "\n\n" + formatted
+					dyn = append(dyn, formatted)
 				}
 				consumed[name] = true
 			}
 		}
 	}
 
-	// ── Stage 5: Resolve all remaining placeholders ──
+	return Prompt{
+		Static:  a.resolvePlaceholders(static, now, consumed),
+		Dynamic: a.resolvePlaceholders(strings.Join(dyn, "\n\n"), now, consumed),
+	}
+}
+
+// resolvePlaceholders fills the {{...}} placeholders in one part of the
+// prompt. Substitution is single-pass per key, as before the split.
+func (a *Agent) resolvePlaceholders(prompt string, now time.Time, consumed map[string]bool) string {
 	if a.workspace != "" {
 		prompt = strings.ReplaceAll(prompt, "{{WORKSPACE}}", a.workspace)
-		prompt = strings.ReplaceAll(prompt, "{{AGENTS}}", buildAgentsPromptSection(a.workspace))
-		prompt = strings.ReplaceAll(prompt, "{{SESSIONS_SUMMARY}}", buildSessionsSummary(a.workspace))
-	}
-
-	now := time.Now()
-	if a.loc != nil {
-		now = now.In(a.loc)
+		if strings.Contains(prompt, "{{AGENTS}}") {
+			prompt = strings.ReplaceAll(prompt, "{{AGENTS}}", buildAgentsPromptSection(a.workspace))
+		}
+		// A workspace whose sections predate the split still carries
+		// active-sessions.md; it keeps working, only without the caching gain.
+		if strings.Contains(prompt, "{{SESSIONS_SUMMARY}}") {
+			prompt = strings.ReplaceAll(prompt, "{{SESSIONS_SUMMARY}}", buildSessionsSummary(a.workspace))
+		}
 	}
 	prompt = strings.ReplaceAll(prompt, "{{DATE}}", now.Format(dateLayout))
 	prompt = strings.ReplaceAll(prompt, "{{CALENDAR}}", formatCalendar(now))
@@ -148,13 +215,11 @@ func (a *Agent) Build() string {
 		if consumed != nil && consumed[key] {
 			continue
 		}
-		formatted := formatVar(value)
 		placeholder := "{{" + key + "}}"
 		if strings.Contains(prompt, placeholder) {
-			prompt = strings.ReplaceAll(prompt, placeholder, formatted)
+			prompt = strings.ReplaceAll(prompt, placeholder, formatVar(value))
 		}
 	}
-
 	return prompt
 }
 

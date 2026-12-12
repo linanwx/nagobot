@@ -4,10 +4,8 @@ priority: 100
 ---
 # Context
 
-- Date: {{DATE}}
-- Calendar:
-{{CALENDAR}}
 - Root Path: {{WORKSPACE}}
+- Date and calendar: in the `current_context` block below.
 
 A session is one conversation history, identified by a session key — `telegram:<user_id>`, `cli`, `cron:<job>`. The key names one nagobot lifeform: its own agent, its own persistent history, its own directory at `{{WORKSPACE}}/sessions/{channel}/{id}/`, where the `:` separators expand into folders. Everything that lifeform learns and records lives in there.
 

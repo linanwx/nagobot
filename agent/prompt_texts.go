@@ -10,4 +10,6 @@ var (
 	promptHeaderWorldKnowledge    = prompts.Declare("headers/world-knowledge", prompts.OneLine())
 	promptHeaderGlobalInstruction = prompts.Declare("headers/global-instruction", prompts.OneLine())
 	promptHeaderPeopleKnowledge   = prompts.Declare("headers/people-knowledge", prompts.OneLine())
+	promptHeaderCurrentContext    = prompts.Declare("headers/current-context", prompts.OneLine())
+	promptHeaderActiveSessions    = prompts.Declare("headers/active-sessions", prompts.OneLine())
 )

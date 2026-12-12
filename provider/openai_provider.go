@@ -453,13 +453,34 @@ func toolMessageToInputItems(msg Message) []map[string]any {
 	}}
 }
 
+// developerMessage is text as a Responses developer message, the item Codex
+// sends its own instructions as.
+func developerMessage(text string) map[string]any {
+	return map[string]any{
+		"type":    "message",
+		"role":    "developer",
+		"content": []map[string]any{{"type": "input_text", "text": text}},
+	}
+}
+
 // convertMessagesToInputItems converts a run of messages to Responses API
-// input items. System messages are skipped (handled separately as
-// instructions) — callers that need instructions must scan for them too.
+// input items. A system message becomes a developer message in place, never
+// top-level `instructions`: from GPT-6.2 on OpenAI reads `instructions` AFTER
+// the input and bills it uncached on every request ("Starting with GPT-6.2,
+// models append top-level instructions after input and bill those tokens at
+// the uncached input rate", developers.openai.com prompt-caching guide). On
+// gpt-6.3-astra that was a 33-55K token tail that never hit the cache. Codex
+// sends its instructions as the first input item on every model, so this is
+// done for every model rather than gated on a version. The thread's static
+// and per-session prompts stay two items, the static one first.
 func convertMessagesToInputItems(messages []Message) []map[string]any {
 	var input []map[string]any
 	for _, msg := range messages {
 		switch msg.Role {
+		case "system":
+			if strings.TrimSpace(msg.Content) != "" {
+				input = append(input, developerMessage(msg.Content))
+			}
 		case "user":
 			input = append(input, userMessageToInputItems(msg)...)
 		case "assistant":
@@ -477,14 +498,6 @@ func convertMessagesToInputItems(messages []Message) []map[string]any {
 // prompt_cache_key, stable per session so calls across turns route to the
 // same server-side prompt cache shard.
 func (p *OpenAIProvider) buildRequestBody(ctx context.Context, req *Request) (map[string]any, error) {
-	var instructions []string
-	for _, msg := range req.Messages {
-		if msg.Role == "system" {
-			instructions = append(instructions, msg.Content)
-		}
-	}
-	joinedInstructions := strings.Join(instructions, "\n\n")
-
 	// Convert tools to Responses API format (flat structure).
 	var tools []map[string]any
 	for _, t := range req.Tools {
@@ -526,9 +539,6 @@ func (p *OpenAIProvider) buildRequestBody(ctx context.Context, req *Request) (ma
 	}
 	if apiModel == "gpt-5.4" || apiModel == "gpt-5.5" {
 		body["text"] = map[string]any{"verbosity": "low"}
-	}
-	if joinedInstructions != "" {
-		body["instructions"] = joinedInstructions
 	}
 	if len(tools) > 0 {
 		body["tools"] = tools

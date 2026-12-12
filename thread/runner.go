@@ -535,7 +535,8 @@ func (r *Runner) callLLM(ctx context.Context, chatReq *provider.Request) (*llmCa
 // quantized drops the head moves once per budget/2 (~93K on terra) of growth,
 // and each move frees another ~budget/2 of headroom.
 //
-// Boundaries: messages[0] (system prompt) is always kept; the cut lands on a
+// Boundaries: the leading system messages (the system prompt, which may be
+// split into a static and a dynamic part) are always kept; the cut lands on a
 // user-message boundary, so tool results are never orphaned from their calls
 // and the message after the system prompt is always a user message; the final
 // turn (last user message onward) is never prefix-cut. If the drop quota is
@@ -560,11 +561,18 @@ func trimMessageGroups(messages []provider.Message, toolDefsTokens, budget int) 
 	half := max(budget/2, 1)
 	dropTarget := (total - budget + half - 1) / half * half
 
+	// head is the number of leading system messages, which are never dropped.
+	head := 0
+	for head < len(messages) && messages[head].Role == "system" {
+		head++
+	}
+	head = max(head, 1)
+
 	// Stage 1: drop whole turns from the head. Advance the cut user-boundary
 	// by user-boundary until the dropped prefix meets the quota, never cutting
 	// into the final turn (the current wake and its agentic tail).
 	lastUser := -1
-	for i := len(messages) - 1; i >= 1; i-- {
+	for i := len(messages) - 1; i >= head; i-- {
 		if messages[i].Role == "user" {
 			lastUser = i
 			break
@@ -573,10 +581,10 @@ func trimMessageGroups(messages []provider.Message, toolDefsTokens, budget int) 
 	result := messages
 	dropped := 0
 	removedTurnMsgs := 0
-	if lastUser > 1 {
-		keepFrom := 1
-		prefix := 0 // tokens in messages[1:i]
-		for i := 1; i <= lastUser; i++ {
+	if lastUser > head {
+		keepFrom := head
+		prefix := 0 // tokens in messages[head:i]
+		for i := head; i <= lastUser; i++ {
 			if messages[i].Role == "user" {
 				keepFrom = i
 				if prefix >= dropTarget {
@@ -585,11 +593,11 @@ func trimMessageGroups(messages []provider.Message, toolDefsTokens, budget int) 
 			}
 			prefix += EstimateMessageTokens(messages[i])
 		}
-		if keepFrom > 1 {
-			result = make([]provider.Message, 0, 1+len(messages)-keepFrom)
-			result = append(result, messages[0])
+		if keepFrom > head {
+			result = make([]provider.Message, 0, head+len(messages)-keepFrom)
+			result = append(result, messages[:head]...)
 			result = append(result, messages[keepFrom:]...)
-			removedTurnMsgs = keepFrom - 1
+			removedTurnMsgs = keepFrom - head
 			before := total
 			total = EstimateMessagesTokens(result) + toolDefsTokens
 			dropped = before - total
@@ -603,7 +611,7 @@ func trimMessageGroups(messages []provider.Message, toolDefsTokens, budget int) 
 	if dropped < dropTarget {
 		type group struct{ start, end int }
 		var groups []group
-		i := 1
+		i := head
 		for i < len(result) {
 			m := result[i]
 			if m.Role == "assistant" && len(m.ToolCalls) > 0 {
