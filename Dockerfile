@@ -146,17 +146,26 @@ RUN mkdir -p /root/.playwright && printf '%s\n' \
 # upgrade is what upgrades them. Self-update is off for all three; an
 # updater writing into the throwaway layer would be undone by the next pull.
 #
-# agy is fetched straight from the release manifest its install.sh reads, and
-# checked against the manifest's sha512. install.sh itself is not run: it
-# installs into ~/.local/bin and then runs `agy install`, which edits shell
-# rc files. The tarball holds one self-contained binary.
+# All three are pinned, and the pins are maintained by
+# scripts/update-executor-versions.sh (weekly, via
+# .github/workflows/executor-versions.yml, which opens a PR). agy is pinned
+# by tarball URL + sha512 as read from the release manifest its install.sh
+# uses; install.sh itself is not run (it installs into ~/.local/bin and then
+# runs `agy install`, which edits shell rc files). It used to read the
+# manifest at build time, but the registry layer cache keys on this text, so
+# an unchanged line kept serving whatever agy the cache was first built with.
 #
 # Credentials do NOT live here. CLAUDE_CONFIG_DIR / CODEX_HOME point into the
 # data mount, and the entrypoint links ~/.gemini (agy has no home override)
 # there too, so a login survives `docker compose pull`. See
 # docs/external-executors.md for how to log each one in.
+ARG AGY_URL_AMD64=pending \
+    AGY_SHA512_AMD64=pending \
+    AGY_URL_ARM64=pending \
+    AGY_SHA512_ARM64=pending
 ENV CLAUDE_CODE_VERSION=2.1.337 \
     CODEX_VERSION=0.174.0 \
+    AGY_VERSION=pending \
     DISABLE_AUTOUPDATER=1 \
     AGY_CLI_DISABLE_AUTO_UPDATE=1 \
     CLAUDE_CONFIG_DIR=/root/.nagobot/agents/claude \
@@ -165,19 +174,18 @@ RUN set -eux; \
     npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}"; \
     rm -rf /root/.npm; \
     case "$TARGETARCH" in \
-      amd64) AGY_PLATFORM=linux_amd64 ;; \
-      arm64) AGY_PLATFORM=linux_arm64 ;; \
+      amd64) AGY_URL="$AGY_URL_AMD64"; AGY_SHA="$AGY_SHA512_AMD64" ;; \
+      arm64) AGY_URL="$AGY_URL_ARM64"; AGY_SHA="$AGY_SHA512_ARM64" ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac; \
-    curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${AGY_PLATFORM}.json" -o /tmp/agy.json; \
-    AGY_URL="$(jq -r .url /tmp/agy.json)"; \
-    AGY_SHA="$(jq -r .sha512 /tmp/agy.json)"; \
     curl -fsSL "$AGY_URL" -o /tmp/agy.tar.gz; \
     echo "${AGY_SHA}  /tmp/agy.tar.gz" | sha512sum -c -; \
     tar -xzf /tmp/agy.tar.gz -C /tmp antigravity; \
     install -m755 /tmp/antigravity /usr/local/bin/agy; \
-    rm -f /tmp/agy.json /tmp/agy.tar.gz /tmp/antigravity; \
-    claude --version; codex --version; agy --version
+    rm -f /tmp/agy.tar.gz /tmp/antigravity; \
+    claude --version | grep -F "$CLAUDE_CODE_VERSION"; \
+    codex --version | grep -F "$CODEX_VERSION"; \
+    agy --version | grep -F "$AGY_VERSION"
 
 COPY --from=build /nagobot /usr/local/bin/nagobot
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
