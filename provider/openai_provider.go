@@ -85,7 +85,11 @@ func registerOpenAIModels(name string, models []openAIModel, reg ProviderRegistr
 // gpt6Models is the GPT-6 family as the subscription route's model catalog
 // lists it (visibility "list", supported_in_api). Every one takes text and
 // image input.
+//
+// gpt-6.3-astra (2026-12-11) stops at max: its model page lists low through
+// max and it has no Pro or Ultrafast mode, so there is no ultra tier to offer.
 var gpt6Models = []openAIModel{
+	{"gpt-6.3-astra", effortsToMax, longContextPriceBreak},
 	{"gpt-6.2-sol", effortsToUltra, longContextPriceBreak},
 	{"gpt-6.2-astra", effortsToUltra, longContextPriceBreak},
 	{"gpt-6.1-sol", effortsToUltra, longContextPriceBreak},

@@ -159,7 +159,10 @@ var openRouterModels = map[string]openRouterModelMeta{
 	// weights the deleted native route reached.
 	//
 	// MiMo V2.6 replaces V2.5, which OpenRouter no longer lists (2026-12): a
-	// route to a model the catalog dropped fails every request.
+	// route to a model the catalog dropped fails every request. "high" is
+	// load-bearing on the flash model: measured 2026-12-12 it returns 0
+	// reasoning tokens with no field and ~430 with high; the pro model reasons
+	// either way.
 	"xiaomi/mimo-v2.6-pro": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
@@ -185,24 +188,29 @@ var openRouterModels = map[string]openRouterModelMeta{
 		},
 		ProviderOrder: []string{"minimax"},
 	},
+	// No ThinkingOpts on M4 / M3.1 Flash: thinking cannot be turned off on
+	// either and the vendor default is max. Measured 2026-12-12 on the Go
+	// route, every named tier below max gave 0 reasoning tokens on most
+	// tool-calling turns, while the bare request kept reasoning on answer
+	// turns; on this route the bare request reasoned on both.
 	"minimax/minimax-m4": {
-		ThinkingOpts: []oaioption.RequestOption{
-			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
-		},
 		ProviderOrder: []string{"minimax"},
 	},
 	"minimax/minimax-m3.1-flash": {
-		ThinkingOpts: []oaioption.RequestOption{
-			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
-		},
 		ProviderOrder: []string{"minimax"},
+	},
+	// Kimi K3.1 Pro has ~40 upstreams on OpenRouter, most of them fp4 /
+	// mxfp4; the pin keeps it on Moonshot's own endpoint. No ThinkingOpts:
+	// reasoning is always on and the vendor default is max.
+	"moonshotai/kimi-k3.1-pro": {
+		ProviderOrder: []string{"moonshotai"},
 	},
 }
 
 func init() {
 	RegisterProvider("openrouter", ProviderRegistration{
-		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
-		VisionModels: []string{"z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		VisionModels: []string{"z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		AudioModels:  []string{"google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		ContextWindows: map[string]int{
 			// 1000000, not the 262144 this line carried from 2026-06 (d574abb,
@@ -217,9 +225,10 @@ func init() {
 			// serves 1,048,576 and the vendor doc says "1M 上下文窗口"; 1000000
 			// is what the native zhipu routes register, and one model must not
 			// carry two different windows on two routes.
-			"z-ai/glm-5.3":       1000000,
-			"z-ai/glm-5.3-flash": 1000000,
-			"z-ai/glm-5.4":       1000000,
+			"z-ai/glm-5.3":             1000000,
+			"z-ai/glm-5.3-flash":       1000000,
+			"z-ai/glm-5.4":             1000000,
+			"moonshotai/kimi-k3.1-pro": 1048576,
 			// 1000000, not the catalog's 1048576: the vendor documents 1M and
 			// the native deepseek route registers 1000000, and one model must
 			// not carry two different windows on two routes.

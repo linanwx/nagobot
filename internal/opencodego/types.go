@@ -52,12 +52,20 @@ var catalog = []Model{
 	{"glm-5.3", 1000000, false, []string{"low", "high", "max"}},
 	{"deepseek-v4.1-flash", 1000000, true, []string{"low", "high", "max"}},
 	{"deepseek-v4-pro", 1000000, false, []string{"high", "max"}},
-	{"glm-5.4", 1000000, true, []string{"low", "high", "max"}},
-	{"kimi-k3.1-pro", 1048576, true, []string{"low", "high", "max"}},
+	// glm-5.4 answered a solid red image "Black" on this route (2026-12-12),
+	// so it is not registered for vision; see provider/zhipu.go.
+	{"glm-5.4", 1000000, false, []string{"low", "high", "max"}},
+	// Kimi K3.1 Pro accepted a made-up reasoning_effort with 200 on this
+	// route, so a tier cannot be shown to reach the model: bare only, which
+	// leaves the vendor default (max).
+	{"kimi-k3.1-pro", 1048576, true, nil},
 	{"minimax-m4", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
 	{"minimax-m3.1-flash", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
-	{"mimo-v2.6-pro", 1048576, true, nil},
-	{"mimo-v2.6-flash", 1048576, true, nil},
+	// MiMo V2.6 takes none|low|medium|high (the gateway's own 400 lists
+	// them). The flash model does not reason without a tier: measured 0
+	// reasoning tokens bare, so pick e.g. "mimo-v2.6-flash[high]".
+	{"mimo-v2.6-pro", 1048576, true, []string{"none", "low", "medium", "high"}},
+	{"mimo-v2.6-flash", 1048576, true, []string{"none", "low", "medium", "high"}},
 	{"claude-haiku-5-5", 1000000, true, []string{"low", "medium", "high", "xhigh", "max"}},
 	{"qwen3.8-flash", 1000000, true, []string{"none", "low", "medium", "xhigh"}},
 	{"qwen4-max", 1000000, true, []string{"none", "low", "high", "xhigh"}},
