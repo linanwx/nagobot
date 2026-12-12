@@ -70,9 +70,9 @@ func TestOpenCodeGoToolLoop(t *testing.T) {
 		{"step-5", ""}, {"step-5", "low"}, {"step-5", "max"},
 		{"hy4-flash", ""}, {"hy4-flash", "none"}, {"hy4-flash", "high"},
 		{"hy4", ""}, {"hy4", "none"}, {"hy4", "high"},
-		{"glm-5.4", "max"}, {"kimi-k3.1-pro", "low"},
+		{"glm-5.4", "max"}, {"kimi-k3.1-pro", ""},
 		{"minimax-m4", "medium"}, {"minimax-m3.1-flash", "xhigh"},
-		{"mimo-v2.6-pro", ""}, {"mimo-v2.6-flash", ""},
+		{"mimo-v2.6-pro", ""}, {"mimo-v2.6-flash", "high"},
 	} {
 		model, effort := test.model, test.effort
 		modelType := model
@@ -270,12 +270,12 @@ func TestOpenCodeGoModelCapabilities(t *testing.T) {
 		if ContextWindowForModel("opencode-go", model) != wantWindow {
 			t.Errorf("incorrect context window for %s", model)
 		}
-		wantVision := base != "glm-5.3" && base != "deepseek-v4-pro"
+		wantVision := base != "glm-5.3" && base != "glm-5.4" && base != "deepseek-v4-pro"
 		if SupportsVision("opencode-go", model) != wantVision || SupportsAudio("opencode-go", model) || SupportsPDF("opencode-go", model) {
 			t.Errorf("incorrect media capabilities for %s", model)
 		}
 	}
-	for _, model := range []string{"minimax-m3", "gpt-6-luna", "deepseek-v4.1-flash[none]", "deepseek-v4-pro[low]", "qwen3.8-flash[high]", "qwen3.8-flash[max]", "step-5[none]", "step-5-preview-free", "step-5-preview", "hy4-flash[low]", "hy4-flash[max]", "hy4-flash-free", "hy4[low]", "qwen4-max[medium]", "qwen4-max[max]", "glm-5.4[medium]", "kimi-k3.1-pro[none]", "mimo-v2.6-pro[high]", "mimo-v2.5-pro"} {
+	for _, model := range []string{"minimax-m3", "gpt-6-luna", "deepseek-v4.1-flash[none]", "deepseek-v4-pro[low]", "qwen3.8-flash[high]", "qwen3.8-flash[max]", "step-5[none]", "step-5-preview-free", "step-5-preview", "hy4-flash[low]", "hy4-flash[max]", "hy4-flash-free", "hy4[low]", "qwen4-max[medium]", "qwen4-max[max]", "glm-5.4[medium]", "kimi-k3.1-pro[none]", "kimi-k3.1-pro[low]", "mimo-v2.6-pro[max]", "mimo-v2.5-pro"} {
 		if ValidateProviderModelType("opencode-go", model) == nil {
 			t.Errorf("unsupported model %s was accepted", model)
 		}

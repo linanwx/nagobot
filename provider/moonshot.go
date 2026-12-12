@@ -48,8 +48,8 @@ func init() {
 		Models:         moonshotModels,
 		VisionModels:   moonshotModels,
 		ContextWindows: moonshotWindows(),
-		EnvKey:  "MOONSHOT_API_KEY",
-		EnvBase: "MOONSHOT_API_BASE",
+		EnvKey:         "MOONSHOT_API_KEY",
+		EnvBase:        "MOONSHOT_API_BASE",
 		Constructor: func(apiKey, apiBase, modelType, modelName string, maxTokens int, temperature float64) Provider {
 			return newMoonshotProvider("moonshot-cn", apiKey, apiBase, moonshotCNAPIBase, modelType, modelName, maxTokens, temperature)
 		},
@@ -59,8 +59,8 @@ func init() {
 		Models:         moonshotModels,
 		VisionModels:   moonshotModels,
 		ContextWindows: moonshotWindows(),
-		EnvKey:  "MOONSHOT_GLOBAL_API_KEY",
-		EnvBase: "MOONSHOT_GLOBAL_API_BASE",
+		EnvKey:         "MOONSHOT_GLOBAL_API_KEY",
+		EnvBase:        "MOONSHOT_GLOBAL_API_BASE",
 		Constructor: func(apiKey, apiBase, modelType, modelName string, maxTokens int, temperature float64) Provider {
 			return newMoonshotProvider("moonshot-global", apiKey, apiBase, moonshotGlobalAPIBase, modelType, modelName, maxTokens, temperature)
 		},

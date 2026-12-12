@@ -406,6 +406,7 @@ func TestVendorPinnedOpenRouterRoutes(t *testing.T) {
 		"minimax/minimax-m4":           "minimax",
 		"minimax/minimax-m3.1-flash":   "minimax",
 		"z-ai/glm-5.4":                 "z-ai",
+		"moonshotai/kimi-k3.1-pro":     "moonshotai",
 		"deepseek/deepseek-v4.1-flash": "deepseek",
 	}
 	registered := make(map[string]bool)
