@@ -117,6 +117,9 @@ var openRouterModels = map[string]openRouterModelMeta{
 	"z-ai/glm-5.3-flash": {
 		ProviderOrder: []string{"z-ai"},
 	},
+	"z-ai/glm-5.4": {
+		ProviderOrder: []string{"z-ai"},
+	},
 	// No ThinkingOpts: DeepSeek turns thinking on by itself, which is exactly
 	// what the native route's bare alias sends.
 	//
@@ -147,20 +150,23 @@ var openRouterModels = map[string]openRouterModelMeta{
 		},
 		ProviderOrder: []string{"openai"},
 	},
-	// The three entries below are pinned to their own vendor's upstream, and on
+	// The entries below are pinned to their own vendor's upstream, and on
 	// these models the pin is not a formality — it is the whole reason the
-	// native providers could be removed. OpenRouter serves mimo-v2.5-pro from 7
+	// native providers could be removed. OpenRouter served mimo-v2.5-pro from 7
 	// hosts and minimax-m3 from 13, at quantizations from bf16 down to fp4 and
 	// several reported as "unknown". Unpinned, "the model" means whichever host
 	// OpenRouter picked that minute. Pinned to the vendor, it means the same
 	// weights the deleted native route reached.
-	"xiaomi/mimo-v2.5-pro": {
+	//
+	// MiMo V2.6 replaces V2.5, which OpenRouter no longer lists (2026-12): a
+	// route to a model the catalog dropped fails every request.
+	"xiaomi/mimo-v2.6-pro": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
 		},
 		ProviderOrder: []string{"xiaomi"},
 	},
-	"xiaomi/mimo-v2.5": {
+	"xiaomi/mimo-v2.6-flash": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
 		},
@@ -179,13 +185,25 @@ var openRouterModels = map[string]openRouterModelMeta{
 		},
 		ProviderOrder: []string{"minimax"},
 	},
+	"minimax/minimax-m4": {
+		ThinkingOpts: []oaioption.RequestOption{
+			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
+		},
+		ProviderOrder: []string{"minimax"},
+	},
+	"minimax/minimax-m3.1-flash": {
+		ThinkingOpts: []oaioption.RequestOption{
+			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
+		},
+		ProviderOrder: []string{"minimax"},
+	},
 }
 
 func init() {
 	RegisterProvider("openrouter", ProviderRegistration{
-		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.5-pro", "xiaomi/mimo-v2.5"},
-		VisionModels: []string{"z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.5"},
-		AudioModels:  []string{"google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "xiaomi/mimo-v2.5"},
+		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		VisionModels: []string{"z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		AudioModels:  []string{"google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		ContextWindows: map[string]int{
 			// 1000000, not the 262144 this line carried from 2026-06 (d574abb,
 			// where it arrived with z-ai/glm-5.2) to 2026-08-26. 262144 was
@@ -201,16 +219,22 @@ func init() {
 			// carry two different windows on two routes.
 			"z-ai/glm-5.3":       1000000,
 			"z-ai/glm-5.3-flash": 1000000,
+			"z-ai/glm-5.4":       1000000,
 			// 1000000, not the catalog's 1048576: the vendor documents 1M and
 			// the native deepseek route registers 1000000, and one model must
 			// not carry two different windows on two routes.
 			"deepseek/deepseek-v4.1-flash": 1000000,
 			"minimax/minimax-m3":           524288,
+			// MiniMax documents 1M for both (models.dev, vendor page); the
+			// catalog's 1048576 is a host figure, and one model must not carry
+			// two windows on two routes (opencode-go registers 1000000).
+			"minimax/minimax-m4":           1000000,
+			"minimax/minimax-m3.1-flash":   1000000,
 			"google/gemini-3.8-flash":      1048576,
 			"google/gemini-3.5-flash-lite": 1048576,
 			"openai/gpt-5.4-mini":          400000,
-			"xiaomi/mimo-v2.5-pro":         1048576,
-			"xiaomi/mimo-v2.5":             1048576,
+			"xiaomi/mimo-v2.6-pro":         1048576,
+			"xiaomi/mimo-v2.6-flash":       1048576,
 		},
 		EnvKey:  "OPENROUTER_API_KEY",
 		EnvBase: "OPENROUTER_API_BASE",

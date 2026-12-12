@@ -18,11 +18,14 @@ const chatEnd = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"done\
 
 func TestChatToolLoop(t *testing.T) {
 	for _, model := range Models() {
-		if model.ID == "claude-haiku-5-5" || model.ID == "qwen3.8-flash" {
+		if usesMessages(model.ID) {
 			continue
 		}
 		t.Run(model.ID, func(t *testing.T) {
-			effort := model.Efforts[len(model.Efforts)-1]
+			effort := "" // models with no effort enum (MiMo) send none
+			if len(model.Efforts) > 0 {
+				effort = model.Efforts[len(model.Efforts)-1]
+			}
 			var turn int
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				turn++
@@ -33,7 +36,8 @@ func TestChatToolLoop(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 					t.Error(err)
 				}
-				if body["model"] != model.ID || body["reasoning_effort"] != effort || body["max_tokens"] != float64(200) {
+				gotEffort, _ := body["reasoning_effort"].(string)
+				if body["model"] != model.ID || gotEffort != effort || body["max_tokens"] != float64(200) {
 					t.Errorf("bad parameters: %+v", body)
 				}
 				if _, ok := body["thinking"]; ok {
@@ -209,7 +213,7 @@ func TestStreamsRejectInvalidAndTruncatedData(t *testing.T) {
 		}
 		if test.model == "glm-5.3" {
 			step, hy4 := test, test
-			step.name, step.model = "step_"+test.name, "step-5-preview-free"
+			step.name, step.model = "step_"+test.name, "step-5"
 			hy4.name, hy4.model = "hy4_"+test.name, "hy4-flash"
 			cases = append(cases, step, hy4)
 		}

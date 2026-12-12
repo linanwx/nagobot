@@ -4,6 +4,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,13 +19,35 @@ const (
 	moonshotGlobalAPIBase = "https://api.moonshot.ai/v1"
 )
 
+// kimiK31ProEfforts is Kimi K3.1 Pro's reasoning_effort enum. Reasoning is
+// always on and the vendor default is max, the deepest tier, so a bare
+// "kimi-k3.1-pro" sends no field and a bracket ("kimi-k3.1-pro[low]") picks a
+// shallower one.
+var kimiK31ProEfforts = []string{"low", "high", "max"}
+
+// moonshotModels lists every registered model type, effort variants included.
+// Every Kimi K3 model takes image input.
+var moonshotModels = func() []string {
+	models := []string{"kimi-k3", "kimi-k3.1-pro"}
+	for _, e := range kimiK31ProEfforts {
+		models = append(models, "kimi-k3.1-pro["+e+"]")
+	}
+	return models
+}()
+
+func moonshotWindows() map[string]int {
+	windows := map[string]int{}
+	for _, m := range moonshotModels {
+		windows[m] = 1048576
+	}
+	return windows
+}
+
 func init() {
 	RegisterProvider("moonshot-cn", ProviderRegistration{
-		Models:       []string{"kimi-k3"},
-		VisionModels: []string{"kimi-k3"},
-		ContextWindows: map[string]int{
-			"kimi-k3": 1048576,
-		},
+		Models:         moonshotModels,
+		VisionModels:   moonshotModels,
+		ContextWindows: moonshotWindows(),
 		EnvKey:  "MOONSHOT_API_KEY",
 		EnvBase: "MOONSHOT_API_BASE",
 		Constructor: func(apiKey, apiBase, modelType, modelName string, maxTokens int, temperature float64) Provider {
@@ -33,11 +56,9 @@ func init() {
 	})
 
 	RegisterProvider("moonshot-global", ProviderRegistration{
-		Models:       []string{"kimi-k3"},
-		VisionModels: []string{"kimi-k3"},
-		ContextWindows: map[string]int{
-			"kimi-k3": 1048576,
-		},
+		Models:         moonshotModels,
+		VisionModels:   moonshotModels,
+		ContextWindows: moonshotWindows(),
 		EnvKey:  "MOONSHOT_GLOBAL_API_KEY",
 		EnvBase: "MOONSHOT_GLOBAL_API_BASE",
 		Constructor: func(apiKey, apiBase, modelType, modelName string, maxTokens int, temperature float64) Provider {
@@ -59,8 +80,9 @@ type MoonshotProvider struct {
 }
 
 func moonshotRequestTemperature(modelType string, configured float64) (float64, bool) {
-	switch strings.TrimSpace(modelType) {
-	case "kimi-k3":
+	base, _ := parseModelEffort(strings.TrimSpace(modelType))
+	switch base {
+	case "kimi-k3", "kimi-k3.1-pro":
 		// K3 fixes sampling server-side (temperature 1.0, top_p 0.95) and the
 		// parameters must be omitted from the request entirely. Returning 0
 		// makes the caller skip setting Temperature.
@@ -72,10 +94,18 @@ func moonshotRequestTemperature(modelType string, configured float64) (float64, 
 // moonshotReasoningEffort returns the top-level reasoning_effort value for
 // the model, or "" when the parameter must not be sent. kimi-k3 has reasoning
 // permanently on and accepts exactly one value, "max"; the K2.x
-// chat_template_kwargs.thinking flag must NOT be sent to it.
+// chat_template_kwargs.thinking flag must NOT be sent to it. kimi-k3.1-pro
+// sends the bracket tier when it is in the enum and nothing otherwise, which
+// leaves the vendor default (max).
 func moonshotReasoningEffort(modelType string) string {
-	if strings.TrimSpace(modelType) == "kimi-k3" {
+	base, effort := parseModelEffort(strings.TrimSpace(modelType))
+	switch base {
+	case "kimi-k3":
 		return "max"
+	case "kimi-k3.1-pro":
+		if slices.Contains(kimiK31ProEfforts, effort) {
+			return effort
+		}
 	}
 	return ""
 }
@@ -85,6 +115,8 @@ func newMoonshotProvider(providerName, apiKey, apiBase, defaultBase, modelType, 
 	if modelName == "" {
 		modelName = modelType
 	}
+	// The tier rides on modelType; a bracket on the wire model name is a 400.
+	modelName, _ = parseModelEffort(modelName)
 
 	baseURL := normalizeSDKBaseURL(apiBase, defaultBase, "/chat/completions")
 	client := openai.NewClient(

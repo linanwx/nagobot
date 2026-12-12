@@ -72,6 +72,12 @@ func TestRetiredModelsAreNotRegistered(t *testing.T) {
 		{"openrouter", "anthropic/claude-opus-5"},
 		{"openrouter", "anthropic/claude-sonnet-5"},
 		{"openrouter", "anthropic/claude-haiku-4.5"},
+		// Dropped from their gateways' catalogs (2026-12): OpenRouter no longer
+		// lists MiMo V2.5, and OpenCode Go replaced the Step 5 preview with the
+		// released model.
+		{"openrouter", "xiaomi/mimo-v2.5-pro"},
+		{"openrouter", "xiaomi/mimo-v2.5"},
+		{"opencode-go", "step-5-preview-free"},
 		{"zhipu-cn", "glm-5.2"},
 		{"zhipu-global", "glm-5.2"},
 		{"openrouter", "z-ai/glm-5.2"},
@@ -394,9 +400,12 @@ func TestFableModelsAreNeverRegistered(t *testing.T) {
 // directly; with them deleted, the pin is the only thing that still does.
 func TestVendorPinnedOpenRouterRoutes(t *testing.T) {
 	want := map[string]string{
-		"xiaomi/mimo-v2.5-pro":         "xiaomi",
-		"xiaomi/mimo-v2.5":             "xiaomi",
+		"xiaomi/mimo-v2.6-pro":         "xiaomi",
+		"xiaomi/mimo-v2.6-flash":       "xiaomi",
 		"minimax/minimax-m3":           "minimax",
+		"minimax/minimax-m4":           "minimax",
+		"minimax/minimax-m3.1-flash":   "minimax",
+		"z-ai/glm-5.4":                 "z-ai",
 		"deepseek/deepseek-v4.1-flash": "deepseek",
 	}
 	registered := make(map[string]bool)
