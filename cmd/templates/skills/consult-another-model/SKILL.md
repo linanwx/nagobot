@@ -80,8 +80,12 @@ actually knows, *netted against how often it states falsehoods with
 confidence*. Near zero or negative means the model's confident-wrong answers
 cancel out (or outweigh) its correct ones.
 
-Snapshot of **2026-12-11** (best measured setting of each model; read from a
-third-party mirror of AA's data, not from AA directly):
+Snapshot of **2026-12-11**, at each model's measured setting (max, or xhigh
+for Gemini 4). AA's model pages publish accuracy and non-hallucination rate;
+the score here is accuracy − (1 − accuracy) × hallucination rate, computed
+from those. Rows marked \* could not be checked on AA's own pages and come
+from a third-party mirror of AA's data, which matched every row that could be
+checked to within 0.1.
 
 | model | Omniscience | how to reach it here |
 |---|---:|---|
@@ -92,20 +96,20 @@ third-party mirror of AA's data, not from AA directly):
 | GPT-6.1 Sol | +42.0 | `openai-oauth` |
 | GPT-6.2 Sol | +40.4 | `openai-oauth` |
 | GPT-6.1 Terra | +29.6 | `openai-oauth` |
-| Gemini 3.7 Flash | +26.5 | `openrouter` (`google/gemini-3.7-flash`) |
-| GPT-5.6 Sol | +22.0 | `openai-oauth` |
-| Kimi K3 | +19.7 | `moonshot-cn` / `moonshot-global` |
-| Step 5 Preview | +16.4 | `opencode-go` (`step-5-preview-free`) |
+| Gemini 3.7 Flash | +26.5\* | `openrouter` (`google/gemini-3.7-flash`) |
+| GPT-5.6 Sol | +22.0\* | `openai-oauth` |
+| Kimi K3 | +19.7\* | `moonshot-cn` / `moonshot-global` |
+| Step 5 Preview | +16.4\* | `opencode-go` (`step-5-preview-free`) |
 | Claude Haiku 5.5 | +12.3 | `opencode-go` |
 | GLM-5.3 | +6.0 | `zhipu-cn` / `zhipu-global` / `opencode-go` |
-| Hy4 | +5.4 | `opencode-go` (`hy4-flash`) |
-| MiMo-V2.5-Pro | +3.3 | `openrouter` |
-| DeepSeek V4.1 Flash | +0.9 | `deepseek` / `opencode-go` / `openrouter` |
-| DeepSeek V4 Pro | +0.8 | `deepseek` / `opencode-go` |
-| GPT-5.6 Terra | +0.1 | `openai-oauth` |
+| Hy4 | +5.4\* | `opencode-go` (`hy4-flash`) |
+| MiMo-V2.5-Pro | +3.3\* | `openrouter` |
+| DeepSeek V4.1 Flash | +0.9\* | `deepseek` / `opencode-go` / `openrouter` |
+| DeepSeek V4 Pro | +0.8\* | `deepseek` / `opencode-go` |
+| GPT-5.6 Terra | +0.1\* | `openai-oauth` |
 | MiniMax-M3 | **−5.5** | `openrouter` |
-| GPT-6 Luna | **−8.3** | `openai-oauth` |
-| GPT-5.6 Luna | **−10.3** | `openai-oauth` |
+| GPT-6 Luna | **−8.3**\* | `openai-oauth` |
+| GPT-5.6 Luna | **−10.3**\* | `openai-oauth` |
 
 Read the bottom half carefully: several models commonly used as session
 defaults sit **at or below zero on world knowledge**. If you are running on
@@ -113,6 +117,9 @@ one of them and the user asks a factual question you are not certain about,
 your most likely failure is not "I don't know" — it is a fluent, wrong,
 confident answer. That is the exact situation this skill exists for, and the
 swing from the bottom of the table to the top is over 60 points.
+
+AA now lists Gemini 3.7 Flash as deprecated, and its Kimi K3 page shows only
+a low-effort run (−1.7); treat both rows as the least certain in the table.
 
 Claude Fable tops this board and is deliberately absent from it: this project
 does not adapt to Fable (too expensive), so do not route a consult to it, on
@@ -129,7 +136,7 @@ large model at a high effort tier spends it fastest.
 
 | route | model | Omniscience |
 |---|---|---:|
-| executor `antigravity` | `gemini-4-neon-high` | +54.8 |
+| executor `antigravity` | `gemini-4-neon-high` | +54.8 (measured at xhigh) |
 | `openai-oauth` | `gpt-6.2-astra[xhigh]` | +50.0 |
 | executor `claude` | `opus` | +48.1 |
 | `openai-oauth` | `gpt-6.1-sol[xhigh]` | +42.0 |
@@ -144,29 +151,47 @@ remembering.
 
 ### Complex reasoning, analysis, algorithms, code
 
-| route | model | note |
-|---|---|---|
-| executor `claude` | `opus` | Claude Opus 5.5, top tier on AA's index |
-| `openai-oauth` | `gpt-6.2-astra[xhigh]` | Intelligence 62 at its best setting |
-| `openai-oauth` | `gpt-6.2-sol[xhigh]` | Intelligence 56 |
-| `moonshot-cn` / `moonshot-global` | `kimi-k3` | a different architecture, not a stronger one |
+AA Intelligence Index, from AA's own model pages (same snapshot):
 
-Claude Code (`opus`) first where this session can use it; otherwise
-`gpt-6.2-astra[xhigh]`. When you want a second opinion that is not a louder
-version of the same reasoning, pick a different vendor from the one you are
-running on. For a code question about a real repository on this machine,
-Codex or Claude Code with `cwd` set to that repository can read the code
-itself instead of relying on what you paste; that is substantial work, not a
-consult, and the dispatch section's external-executor guidance applies.
+| route | model | Intelligence |
+|---|---|---:|
+| executor `antigravity` | `gemini-4-neon-high` | 60 (62 at xhigh) |
+| `openai-oauth` | `gpt-6.2-astra[xhigh]` | 62 |
+| executor `claude` | `opus` | 58 at xhigh, 59 at max |
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | 56 |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 52 |
+
+Antigravity first where this session can use it; otherwise
+`gpt-6.2-astra[xhigh]`, which is as strong and is the best native route.
+Claude Code (`opus`) when you want a second opinion from a different vendor
+rather than a louder version of the same reasoning. For a code question about a
+real repository on this machine, Codex or Claude Code with `cwd` set to that
+repository can read the code itself instead of relying on what you paste; that
+is substantial work, not a consult, and the dispatch section's
+external-executor guidance applies.
 
 ### Generating something — pages, layouts, charts, visual output
 
-Design Arena ranks models by human head-to-head preference on design and
-frontend generation. In the 2026-07 snapshot `kimi-k3` led it, ahead of every
-OpenAI model, with GLM-5.2 and `xiaomi/mimo-v2.5-pro` behind it; the reasoning
-leaders lose here. That ranking has not been re-checked since and newer models
-(Gemini 4, GPT-6.x, Opus 5.5) are not in it — check the source below before
-relying on it.
+Design Arena (now served at intelligence.ai) ranks models by blind human votes
+on generated output. This is the one category where the knowledge and
+reasoning order does not carry over. Snapshot of **2026-12-11**:
+
+| route | model | HTML Elo | Fullstack (agentic) Elo |
+|---|---|---:|---:|
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | **1460** | — |
+| `openai-oauth` | `gpt-6.2-astra[xhigh]` | 1441 | 1427 |
+| executor `claude` | `opus` | 1439 | **1445** |
+| executor `antigravity` | `gemini-4-neon-high` | 1432 | 1383 |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 1412 | 1304 |
+| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 1409 | 1360 |
+
+For a single self-contained page (the HTML board), `gpt-6.2-sol[xhigh]` first:
+it is the leader among reachable models and needs no executor. For a whole
+multi-file app built with tools (the agentic board), Claude Code (`opus`)
+leads, and it is the better choice. The gap between the top four HTML rows is
+about 30 Elo, small enough that a different vendor is a fair second try.
+`kimi-k3`, which led this board in mid-2026, is no longer ahead of anything
+above it. GLM, MiMo and DeepSeek are not in the visible top of either board.
 
 ### A cheap different angle
 
@@ -174,7 +199,7 @@ When you want a second perspective more than raw capability:
 
 | route | model | why |
 |---|---|---|
-| `openrouter` | `google/gemini-3.7-flash` | different vendor, +26.5 knowledge at flash cost |
+| `openrouter` | `google/gemini-3.7-flash` | different vendor at flash cost (AA marks it deprecated) |
 | `openai-oauth` | `gpt-6.1-terra[high]` | different tier, light on the subscription |
 | `opencode-go` | `qwen3.8-flash`, `hy4-flash`, `step-5-preview-free` | different architectures, flat plan |
 
@@ -209,11 +234,13 @@ When you want a second perspective more than raw capability:
 - **Availability differs per deployment.** `nagobot set-model --list-fallback`
   shows which providers actually have keys and credit here. You do not need to
   check first — a rejected dispatch names the usable set in its error.
-- **These numbers go stale.** Artificial Analysis publishes every configuration
-  inside the page payload of
-  `https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index`
-  (Omniscience under its own evaluation page); Design Arena serves
-  `POST https://www.designarena.ai/api/leaderboard {"arenaType":"models","category":"allcategories"}`.
+- **These numbers go stale.** Artificial Analysis publishes each model's
+  per-effort Intelligence Index and its Omniscience accuracy and
+  non-hallucination rate at `https://artificialanalysis.ai/models/<model>`
+  (e.g. `gpt-6-2-astra`). Design Arena's boards are at
+  `https://intelligence.ai/leaderboard/code/code` (HTML) and
+  `https://intelligence.ai/leaderboard/code/fullstack` (agentic); the old
+  `designarena.ai` addresses redirect there.
 
 ## When to consult
 
@@ -336,10 +363,10 @@ dispatch(sends=[{
   body: "A user asked: <verbatim question>.\n\nI answered twice and both were rejected.\nAttempt 1: <paste> — they said it missed the point about X.\nAttempt 2: <paste> — they said it was too generic.\n\nContext they gave: <paste everything relevant>.\n\nWhat I need: what is the question actually asking that I keep missing, and a concrete answer to it."
 }])
 
-# Generating a page — the design leader as of the last check, not the reasoning leader
+# Generating a page — the reachable Design Arena HTML leader
 dispatch(sends=[{
   to: "subagent",
-  params: {agent: "general", task_id: "consult-dashboard", provider: "moonshot-cn", model: "kimi-k3"},
+  params: {agent: "general", task_id: "consult-dashboard", provider: "openai-oauth", model: "gpt-6.2-sol[xhigh]"},
   body: "Produce one self-contained HTML dashboard for <data pasted in full>. Dark mode, no external assets, must render standalone in a browser. Return the complete file and nothing else."
 }])
 
