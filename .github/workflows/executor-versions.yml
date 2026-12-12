@@ -1,0 +1,90 @@
+name: Executor versions
+
+# Keeps the external executor CLIs baked into the image (Claude Code, Codex,
+# agy) pinned to their latest releases. Weekly on main it re-pins the
+# Dockerfile and, when anything moved, force-pushes the result to
+# bot/executor-versions and opens a PR. Model names that a new release
+# brings are not this workflow's job: a scheduled Claude session reviews the
+# PR, reads the release notes and updates docs and skills on the same branch.
+#
+# A push that touches this workflow or the script on a claude/** branch runs
+# it too and commits the pins back to that branch, so a change to the
+# mechanism is exercised before it reaches main.
+
+on:
+  schedule:
+    - cron: '0 1 * * 1'   # Monday 01:00 UTC
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - .github/workflows/executor-versions.yml
+      - scripts/update-executor-versions.sh
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: executor-versions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Re-pin executors
+        id: pin
+        run: |
+          bash scripts/update-executor-versions.sh | tee summary.txt
+          if git diff --quiet Dockerfile; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit
+        if: steps.pin.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          {
+            echo "docker: bump external executor CLIs"
+            echo
+            cat summary.txt
+          } > msg.txt
+          git commit -q -F msg.txt Dockerfile
+
+      - name: Push back to the feature branch
+        if: steps.pin.outputs.changed == 'true' && github.event_name == 'push'
+        run: git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Push bot branch and open PR
+        if: steps.pin.outputs.changed == 'true' && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git push -f origin HEAD:refs/heads/bot/executor-versions
+          {
+            echo "Weekly re-pin of the external executor CLIs in the Docker image."
+            echo
+            echo '```'
+            cat summary.txt
+            echo '```'
+            echo
+            echo "The scheduled model-sync session adds any doc / skill changes for new model names to this branch."
+          } > body.md
+          existing="$(gh api "repos/${GITHUB_REPOSITORY}/pulls?head=${GITHUB_REPOSITORY_OWNER}:bot/executor-versions&state=open" --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/pulls/${existing}" -F body=@body.md >/dev/null
+            echo "updated PR #$existing"
+          else
+            # Fails if the repository does not allow Actions to create PRs;
+            # the branch is pushed either way and the model-sync session
+            # opens the PR in that case.
+            gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="docker: bump external executor CLIs" \
+              -f head=bot/executor-versions -f base=main -F body=@body.md --jq .html_url \
+              || echo "::warning::could not open the PR; branch bot/executor-versions is pushed"
+          fi
