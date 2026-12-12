@@ -19,17 +19,11 @@ var legacyDeepSeekModelRename = map[string]string{
 	"deepseek-chat":     "deepseek-flash",
 }
 
-var legacyKimiModelRename = map[string]map[string]string{
-	"moonshot-cn": {
-		"kimi-k2.5": "kimi-k2.6",
-	},
-	"moonshot-global": {
-		"kimi-k2.5": "kimi-k2.6",
-	},
-	"openrouter": {
-		"moonshotai/kimi-k2.5": "moonshotai/kimi-k2.6",
-	},
-}
+// There is deliberately no Kimi rename any more. kimi-k2.5 used to be
+// rewritten to kimi-k2.6, but kimi-k2.6 was itself retired (Moonshot marked it
+// deprecated and closed it to accounts registered after 2026-11-01), and a
+// migration whose destination is also dead just relocates the failure. Both
+// ids now fail at config load (TestRetiredModelsAreNotRegistered).
 
 // migrateLegacyModelNames rewrites retired provider-specific model identifiers
 // in-place. Returns true when any field was rewritten so the caller can persist.
@@ -48,16 +42,6 @@ func (c *Config) migrateLegacyModelNames() bool {
 			changed = true
 		}
 	}
-	if repl, ok := legacyModelReplacement(c.Thread.Provider, c.Thread.ModelType); ok {
-		logger.Info("config migration: rename thread.modelType", "from", c.Thread.ModelType, "to", repl)
-		c.Thread.ModelType = repl
-		changed = true
-	}
-	if repl, ok := legacyModelReplacement(c.Thread.Provider, c.Thread.ModelName); ok {
-		logger.Info("config migration: rename thread.modelName", "from", c.Thread.ModelName, "to", repl)
-		c.Thread.ModelName = repl
-		changed = true
-	}
 
 	for i := range c.Thread.Models {
 		r := &c.Thread.Models[i]
@@ -67,23 +51,8 @@ func (c *Config) migrateLegacyModelNames() bool {
 				r.ModelType = repl
 				changed = true
 			}
-			continue
-		}
-		if repl, ok := legacyModelReplacement(r.Provider, r.ModelType); ok {
-			logger.Info("config migration: rename thread.models rule", "type", r.Type, "name", r.Name, "from", r.ModelType, "to", repl)
-			r.ModelType = repl
-			changed = true
 		}
 	}
 
 	return changed
-}
-
-func legacyModelReplacement(provider, model string) (string, bool) {
-	replacements, ok := legacyKimiModelRename[provider]
-	if !ok {
-		return "", false
-	}
-	repl, ok := replacements[model]
-	return repl, ok
 }

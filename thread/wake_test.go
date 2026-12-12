@@ -16,7 +16,7 @@ func TestBuildWakePayload_SupportsVisionAudio(t *testing.T) {
 		WakeTelegram,
 		"Hello with image",
 		"thread-1", "telegram:123", "/tmp/sessions/telegram:123",
-		"telegram delivery", "openrouter/google/gemini-3.7-flash", "soul",
+		"telegram delivery", "openrouter/google/gemini-3.8-flash", "soul",
 		loc, "user", "", "", "", "", "", time.Time{}, "",
 	)
 
@@ -62,7 +62,7 @@ func TestBuildWakePayload_SystemSource_WithCapabilities(t *testing.T) {
 		WakeHeartbeat,
 		"Heartbeat pulse",
 		"thread-1", "telegram:123", "/tmp/sessions/telegram:123",
-		"", "openrouter/google/gemini-3.7-flash", "soul",
+		"", "openrouter/google/gemini-3.8-flash", "soul",
 		loc, "system", "", "", "", "", "", time.Time{}, "",
 	)
 
@@ -185,7 +185,7 @@ func TestBuildWakePayload_RecentChatInMarkdownBody(t *testing.T) {
 		WakeImagePreview,
 		"What now?",
 		"t-1", "discord:1:imagepreview", "/sessions/discord/1/imagepreview",
-		"imagepreview delivery", "openrouter/google/gemini-3.1-flash-lite", "imagereader",
+		"imagepreview delivery", "openrouter/google/gemini-3.5-flash-lite", "imagereader",
 		loc, "system", "", "", "", "", "", time.Time{}, "user: earlier\nassistant: reply",
 	)
 

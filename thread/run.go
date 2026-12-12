@@ -977,7 +977,7 @@ func (t *Thread) executorRuleConflict() error {
 func noProviderMessage() string {
 	return `No LLM provider configured. To get started, send:
 
-/init --provider openrouter --model moonshotai/kimi-k2.6 --api-key YOUR_KEY
+/init --provider openrouter --model deepseek/deepseek-v4.1-flash --api-key YOUR_KEY
 
 Supported providers: openrouter, deepseek, openai`
 }

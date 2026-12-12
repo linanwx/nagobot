@@ -96,8 +96,7 @@ checked to within 0.1.
 | GPT-6.1 Sol | +42.0 | `openai-oauth` |
 | GPT-6.2 Sol | +40.4 | `openai-oauth` |
 | GPT-6.1 Terra | +29.6 | `openai-oauth` |
-| Gemini 3.7 Flash | +26.5\* | `openrouter` (`google/gemini-3.7-flash`) |
-| GPT-5.6 Sol | +22.0\* | `openai-oauth` |
+| GPT-5.6 Sol | +22.0\* | `openai` (API key; gone from `openai-oauth`) |
 | Kimi K3 | +19.7\* | `moonshot-cn` / `moonshot-global` |
 | Step 5 Preview | +16.4\* | `opencode-go` (`step-5-preview-free`) |
 | Claude Haiku 5.5 | +12.3 | `opencode-go` |
@@ -106,7 +105,7 @@ checked to within 0.1.
 | MiMo-V2.5-Pro | +3.3\* | `openrouter` |
 | DeepSeek V4.1 Flash | +0.9\* | `deepseek` / `opencode-go` / `openrouter` |
 | DeepSeek V4 Pro | +0.8\* | `deepseek` / `opencode-go` |
-| GPT-5.6 Terra | +0.1\* | `openai-oauth` |
+| GPT-5.6 Terra | +0.1\* | `openai` (API key; gone from `openai-oauth`) |
 | MiniMax-M3 | **−5.5** | `openrouter` |
 | GPT-6 Luna | **−8.3**\* | `openai-oauth` |
 | GPT-5.6 Luna | **−10.3**\* | `openai-oauth` |
@@ -199,7 +198,7 @@ When you want a second perspective more than raw capability:
 
 | route | model | why |
 |---|---|---|
-| `openrouter` | `google/gemini-3.7-flash` | different vendor at flash cost (AA marks it deprecated) |
+| `openrouter` | `google/gemini-3.8-flash` | different vendor at flash cost (not yet scored above) |
 | `openai-oauth` | `gpt-6.1-terra[high]` | different tier, light on the subscription |
 | `opencode-go` | `qwen3.8-flash`, `hy4-flash`, `step-5-preview-free` | different architectures, flat plan |
 
@@ -218,7 +217,7 @@ When you want a second perspective more than raw capability:
 ## Reading the model strings
 
 - **A bracket suffix is an effort tier and is part of the model string.**
-  On `openai-oauth`, gpt-6.x and gpt-5.6-sol/terra accept
+  On `openai-oauth`, gpt-6.x accept
   `[low] [medium] [high] [xhigh] [max] [ultra]`; the luna models stop at
   `[max]`. DeepSeek accepts `[none] [minimal] [low] [medium] [high] [xhigh]
   [max]`, where `[none]` is thinking-off. GLM accepts `[low] [high] [max]`.

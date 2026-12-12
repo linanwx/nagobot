@@ -68,7 +68,7 @@ func (c *Client) Chat(ctx context.Context, sessionID string, req Request, emit f
 	if emit == nil {
 		emit = func(Delta) {}
 	}
-	if req.Model == "claude-haiku-5-5" || req.Model == "qwen3.8-flash" {
+	if usesMessages(req.Model) {
 		body, err := messagesRequest(req)
 		if err != nil {
 			return nil, err

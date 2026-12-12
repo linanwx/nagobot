@@ -17,7 +17,7 @@ func TestBuildAgentsPrompt_RoutingAndGaps(t *testing.T) {
 	rules := []config.ModelRule{
 		{Type: "specialty", Name: "chat", Provider: "deepseek", ModelType: "deepseek-v4-pro"},
 		// audio routed to a genuinely audio-capable registered model.
-		{Type: "specialty", Name: "audio", Provider: "openrouter", ModelType: "google/gemini-3.1-flash-lite"},
+		{Type: "specialty", Name: "audio", Provider: "openrouter", ModelType: "google/gemini-3.5-flash-lite"},
 		// image left unrouted → falls to non-vision default → gap.
 	}
 	out := buildAgentsPrompt(defs, rules, "deepseek", "deepseek-v4-flash", "/ws")

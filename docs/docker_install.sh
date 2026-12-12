@@ -100,7 +100,7 @@ provider_for() {
   case "$1" in
     DEEPSEEK_API_KEY)   echo "deepseek deepseek-flash" ;;
     OPENAI_API_KEY)     echo "openai gpt-5.5" ;;
-    OPENROUTER_API_KEY) echo "openrouter moonshotai/kimi-k2.6" ;;
+    OPENROUTER_API_KEY) echo "openrouter deepseek/deepseek-v4.1-flash" ;;
     MOONSHOT_API_KEY)   echo "moonshot-cn kimi-k3" ;;
   esac
 }

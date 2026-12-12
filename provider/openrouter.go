@@ -92,12 +92,6 @@ type openRouterModelMeta struct {
 }
 
 var openRouterModels = map[string]openRouterModelMeta{
-	"moonshotai/kimi-k2.6": {
-		ThinkingOpts: []oaioption.RequestOption{
-			oaioption.WithJSONSet("extra_body.chat_template_kwargs.thinking", true),
-		},
-		ProviderOrder: []string{"moonshotai"},
-	},
 	// No ThinkingOpts on either GLM entry, which leaves the vendor default —
 	// max, the DEEPEST tier on this family, since low < high < max and an
 	// absent field selects max. Both entries used to pin "high" as a cost
@@ -123,6 +117,9 @@ var openRouterModels = map[string]openRouterModelMeta{
 	"z-ai/glm-5.3-flash": {
 		ProviderOrder: []string{"z-ai"},
 	},
+	"z-ai/glm-5.4": {
+		ProviderOrder: []string{"z-ai"},
+	},
 	// No ThinkingOpts: DeepSeek turns thinking on by itself, which is exactly
 	// what the native route's bare alias sends.
 	//
@@ -134,7 +131,11 @@ var openRouterModels = map[string]openRouterModelMeta{
 	"deepseek/deepseek-v4.1-flash": {
 		ProviderOrder: []string{"deepseek"},
 	},
-	"google/gemini-3.7-flash": {
+	// gemini-3.8-flash replaces 3.7-flash, which Google deprecated and now
+	// answers by routing to 3.8 on its own API. "medium" is carried over and
+	// is inside 3.8's thinking levels (low / medium / high); "minimal" is not
+	// and returns an error, so it must not be used here.
+	"google/gemini-3.8-flash": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "medium"}),
 		},
@@ -143,36 +144,39 @@ var openRouterModels = map[string]openRouterModelMeta{
 	"google/gemini-3.5-flash-lite": {
 		ProviderOrder: []string{"google-ai-studio"},
 	},
-	"google/gemini-3.1-flash-lite": {
-		ProviderOrder: []string{"google-ai-studio"},
-	},
 	"openai/gpt-5.4-mini": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
 		},
 		ProviderOrder: []string{"openai"},
 	},
-	// The three entries below are pinned to their own vendor's upstream, and on
+	// The entries below are pinned to their own vendor's upstream, and on
 	// these models the pin is not a formality — it is the whole reason the
-	// native providers could be removed. OpenRouter serves mimo-v2.5-pro from 7
+	// native providers could be removed. OpenRouter served mimo-v2.5-pro from 7
 	// hosts and minimax-m3 from 13, at quantizations from bf16 down to fp4 and
 	// several reported as "unknown". Unpinned, "the model" means whichever host
 	// OpenRouter picked that minute. Pinned to the vendor, it means the same
 	// weights the deleted native route reached.
-	"xiaomi/mimo-v2.5-pro": {
+	//
+	// MiMo V2.6 replaces V2.5, which OpenRouter no longer lists (2026-12): a
+	// route to a model the catalog dropped fails every request. "high" is
+	// load-bearing on the flash model: measured 2026-12-12 it returns 0
+	// reasoning tokens with no field and ~430 with high; the pro model reasons
+	// either way.
+	"xiaomi/mimo-v2.6-pro": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
 		},
 		ProviderOrder: []string{"xiaomi"},
 	},
-	"xiaomi/mimo-v2.5": {
+	"xiaomi/mimo-v2.6-flash": {
 		ThinkingOpts: []oaioption.RequestOption{
 			oaioption.WithJSONSet("reasoning", map[string]any{"effort": "high"}),
 		},
 		ProviderOrder: []string{"xiaomi"},
 	},
 	// minimax-m3 had NO entry at all, which is the failure mode
-	// TestGemini37FlashRegistration's comment describes: a registered model
+	// TestGemini38FlashRegistration's comment describes: a registered model
 	// missing from this map gets the zero-value meta, so it shipped with
 	// thinking OFF (the native route turns it on for exactly this model) and no
 	// upstream pin, on the model with the widest quantization spread of any we
@@ -184,19 +188,35 @@ var openRouterModels = map[string]openRouterModelMeta{
 		},
 		ProviderOrder: []string{"minimax"},
 	},
+	// No ThinkingOpts on M4 / M3.1 Flash: thinking cannot be turned off on
+	// either and the vendor default is max. Measured 2026-12-12 on the Go
+	// route, every named tier below max gave 0 reasoning tokens on most
+	// tool-calling turns, while the bare request kept reasoning on answer
+	// turns; on this route the bare request reasoned on both.
+	"minimax/minimax-m4": {
+		ProviderOrder: []string{"minimax"},
+	},
+	"minimax/minimax-m3.1-flash": {
+		ProviderOrder: []string{"minimax"},
+	},
+	// Kimi K3.1 Pro has ~40 upstreams on OpenRouter, most of them fp4 /
+	// mxfp4; the pin keeps it on Moonshot's own endpoint. No ThinkingOpts:
+	// reasoning is always on and the vendor default is max.
+	"moonshotai/kimi-k3.1-pro": {
+		ProviderOrder: []string{"moonshotai"},
+	},
 }
 
 func init() {
 	RegisterProvider("openrouter", ProviderRegistration{
-		Models:       []string{"moonshotai/kimi-k2.6", "z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "google/gemini-3.7-flash", "google/gemini-3.5-flash-lite", "google/gemini-3.1-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.5-pro", "xiaomi/mimo-v2.5"},
-		VisionModels: []string{"moonshotai/kimi-k2.6", "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "google/gemini-3.7-flash", "google/gemini-3.5-flash-lite", "google/gemini-3.1-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.5"},
-		AudioModels:  []string{"google/gemini-3.7-flash", "google/gemini-3.5-flash-lite", "google/gemini-3.1-flash-lite", "xiaomi/mimo-v2.5"},
+		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		VisionModels: []string{"z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		AudioModels:  []string{"google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		ContextWindows: map[string]int{
-			"moonshotai/kimi-k2.6": 262144,
 			// 1000000, not the 262144 this line carried from 2026-06 (d574abb,
 			// where it arrived with z-ai/glm-5.2) to 2026-08-26. 262144 was
-			// never any GLM's context window: it is both kimi-k2.6's window,
-			// one line above in this same map, and glm-5.2's max OUTPUT, which
+			// never any GLM's context window: it is both kimi-k2.6's window
+			// (that model has since been retired), and glm-5.2's max OUTPUT, which
 			// the catalog still reports as exactly that. Whichever it was
 			// copied from, it then rode a rename (5.2 → 5.3) untouched, because
 			// a window that is only too SMALL raises no error — it just
@@ -205,19 +225,25 @@ func init() {
 			// serves 1,048,576 and the vendor doc says "1M 上下文窗口"; 1000000
 			// is what the native zhipu routes register, and one model must not
 			// carry two different windows on two routes.
-			"z-ai/glm-5.3":       1000000,
-			"z-ai/glm-5.3-flash": 1000000,
+			"z-ai/glm-5.3":             1000000,
+			"z-ai/glm-5.3-flash":       1000000,
+			"z-ai/glm-5.4":             1000000,
+			"moonshotai/kimi-k3.1-pro": 1048576,
 			// 1000000, not the catalog's 1048576: the vendor documents 1M and
 			// the native deepseek route registers 1000000, and one model must
 			// not carry two different windows on two routes.
 			"deepseek/deepseek-v4.1-flash": 1000000,
 			"minimax/minimax-m3":           524288,
-			"google/gemini-3.7-flash":      1048576,
+			// MiniMax documents 1M for both (models.dev, vendor page); the
+			// catalog's 1048576 is a host figure, and one model must not carry
+			// two windows on two routes (opencode-go registers 1000000).
+			"minimax/minimax-m4":           1000000,
+			"minimax/minimax-m3.1-flash":   1000000,
+			"google/gemini-3.8-flash":      1048576,
 			"google/gemini-3.5-flash-lite": 1048576,
-			"google/gemini-3.1-flash-lite": 1048576,
 			"openai/gpt-5.4-mini":          400000,
-			"xiaomi/mimo-v2.5-pro":         1048576,
-			"xiaomi/mimo-v2.5":             1048576,
+			"xiaomi/mimo-v2.6-pro":         1048576,
+			"xiaomi/mimo-v2.6-flash":       1048576,
 		},
 		EnvKey:  "OPENROUTER_API_KEY",
 		EnvBase: "OPENROUTER_API_BASE",
