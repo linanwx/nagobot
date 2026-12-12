@@ -125,6 +125,27 @@ func TestRetiredModelsAreNotRegistered(t *testing.T) {
 		// replaces it there and is cheaper for the same vendor weights
 		// ($0.15/$0.60 against the retired route's $0.22/$0.66).
 		{"openrouter", "deepseek/deepseek-v4-flash-vision-exp"},
+		// 2026-12 sweep. Google deprecated gemini-3.7-flash and answers it on
+		// its own API by routing to gemini-3.8-flash, which replaces it here;
+		// gemini-3.1-flash-lite shuts down 2027-05-07 in favour of the
+		// already-registered 3.5-flash-lite.
+		{"openrouter", "google/gemini-3.7-flash"},
+		{"openrouter", "google/gemini-3.1-flash-lite"},
+		// Moonshot marked kimi-k2.6 deprecated, closed it to accounts
+		// registered after 2026-11-01 and announced retirement for late
+		// December; kimi-k3 stays on the native routes. kimi-k2.5 used to be
+		// migrated to k2.6 and now fails here like any other retired id.
+		{"moonshot-cn", "kimi-k2.6"},
+		{"moonshot-global", "kimi-k2.6"},
+		{"openrouter", "moonshotai/kimi-k2.6"},
+		// Codex dropped gpt-5.6-sol/terra from its picker on 2026-12-02 and
+		// moves remaining threads to gpt-6.2-sol / gpt-6.1-terra on 12-23.
+		// Only the subscription route loses them: the API-key route has no
+		// announced retirement and keeps both.
+		{"openai-oauth", "gpt-5.6-sol"},
+		{"openai-oauth", "gpt-5.6-sol[high]"},
+		{"openai-oauth", "gpt-5.6-terra"},
+		{"openai-oauth", "gpt-5.6-terra[high]"},
 	}
 
 	for _, tc := range cases {
@@ -134,31 +155,6 @@ func TestRetiredModelsAreNotRegistered(t *testing.T) {
 			}
 			if got := ContextWindowForModel(tc.provider, tc.model); got != 0 {
 				t.Fatalf("ContextWindowForModel(%q, %q) = %d, want 0", tc.provider, tc.model, got)
-			}
-		})
-	}
-}
-
-func TestKimiK26Registration(t *testing.T) {
-	cases := []struct {
-		provider string
-		model    string
-	}{
-		{"openrouter", "moonshotai/kimi-k2.6"},
-		{"moonshot-cn", "kimi-k2.6"},
-		{"moonshot-global", "kimi-k2.6"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
-			if err := ValidateProviderModelType(tc.provider, tc.model); err != nil {
-				t.Fatalf("ValidateProviderModelType(%q, %q) = %v, want nil", tc.provider, tc.model, err)
-			}
-			if got := ContextWindowForModel(tc.provider, tc.model); got != 262144 {
-				t.Fatalf("ContextWindowForModel(%q, %q) = %d, want 262144", tc.provider, tc.model, got)
-			}
-			if !SupportsVision(tc.provider, tc.model) {
-				t.Fatalf("SupportsVision(%q, %q) = false, want true", tc.provider, tc.model)
 			}
 		})
 	}
@@ -175,8 +171,6 @@ func TestOpenAIPriceBreakModelRegistration(t *testing.T) {
 		{"openai", "gpt-6-luna"},
 		{"openai", "gpt-6.1-terra"},
 		{"openai", "gpt-6.2-sol"},
-		{"openai-oauth", "gpt-5.6-sol"},
-		{"openai-oauth", "gpt-5.6-terra"},
 		{"openai-oauth", "gpt-5.6-luna"},
 		{"openai-oauth", "gpt-6.2-sol"},
 		{"openai-oauth", "gpt-6.2-astra"},
@@ -239,20 +233,20 @@ func TestLongContextPriceBreakStaysUnderPriceBreak(t *testing.T) {
 		longContextPriceBreak, tier2At, trimAt, priceBreak-trimAt, priceBreak)
 }
 
-// TestGemini37FlashRegistration pins the two routes gemini-3.7-flash is
+// TestGemini38FlashRegistration pins the route gemini-3.8-flash is
 // reachable by. The openRouterModels assertion is the one that would otherwise
 // fail silently: a model listed in the registration but missing from that map
 // gets the zero-value meta, so it ships with no reasoning effort and no
 // provider.order pin — a working request, routed to whichever upstream
 // OpenRouter picks, with thinking off.
-func TestGemini37FlashRegistration(t *testing.T) {
+func TestGemini38FlashRegistration(t *testing.T) {
 	cases := []struct {
 		provider string
 		model    string
 	}{
 		// OpenRouter only: the native gemini provider was removed (no
 		// remaining-balance endpoint of any kind, see the retirement list).
-		{"openrouter", "google/gemini-3.7-flash"},
+		{"openrouter", "google/gemini-3.8-flash"},
 	}
 
 	for _, tc := range cases {
@@ -272,20 +266,20 @@ func TestGemini37FlashRegistration(t *testing.T) {
 		})
 	}
 
-	meta, ok := openRouterModels["google/gemini-3.7-flash"]
+	meta, ok := openRouterModels["google/gemini-3.8-flash"]
 	if !ok {
-		t.Fatal("google/gemini-3.7-flash missing from openRouterModels — it would ship with no thinking opts and no provider.order")
+		t.Fatal("google/gemini-3.8-flash missing from openRouterModels — it would ship with no thinking opts and no provider.order")
 	}
 	if len(meta.ThinkingOpts) == 0 {
-		t.Error("google/gemini-3.7-flash has no ThinkingOpts, want reasoning effort set")
+		t.Error("google/gemini-3.8-flash has no ThinkingOpts, want reasoning effort set")
 	}
 	if len(meta.ProviderOrder) == 0 {
-		t.Error("google/gemini-3.7-flash has no ProviderOrder, want the google-ai-studio pin")
+		t.Error("google/gemini-3.8-flash has no ProviderOrder, want the google-ai-studio pin")
 	}
 
 	// Adding a model must not displace the ones already registered.
-	if err := ValidateProviderModelType("openrouter", "google/gemini-3.1-flash-lite"); err != nil {
-		t.Errorf("ValidateProviderModelType(openrouter, google/gemini-3.1-flash-lite) = %v, want nil", err)
+	if err := ValidateProviderModelType("openrouter", "google/gemini-3.5-flash-lite"); err != nil {
+		t.Errorf("ValidateProviderModelType(openrouter, google/gemini-3.5-flash-lite) = %v, want nil", err)
 	}
 }
 

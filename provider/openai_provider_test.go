@@ -39,8 +39,6 @@ func TestSubscriptionModelCatalog(t *testing.T) {
 		"gpt-6-sol":     effortsToUltra,
 		"gpt-6-astra":   effortsToUltra,
 		"gpt-6-luna":    effortsToMax,
-		"gpt-5.6-sol":   effortsToUltra,
-		"gpt-5.6-terra": effortsToUltra,
 		"gpt-5.6-luna":  effortsToMax,
 	}
 	for model, efforts := range want {
@@ -56,7 +54,7 @@ func TestSubscriptionModelCatalog(t *testing.T) {
 			}
 		}
 	}
-	for _, absent := range []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-6-luna[ultra]"} {
+	for _, absent := range []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-6-luna[ultra]", "gpt-5.6-sol", "gpt-5.6-terra[high]"} {
 		if err := ValidateProviderModelType("openai-oauth", absent); err == nil {
 			t.Errorf("openai-oauth must not register %s", absent)
 		}
