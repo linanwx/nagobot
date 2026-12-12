@@ -10,7 +10,8 @@
 // What the model "has seen" is derived from the history that will be sent,
 // never stored separately: a full read of a bound file carries `view: full`
 // and the content hash in its result header, a diff read carries the hash it
-// was based on, and an edit or write carries the hash before and after. A
+// was based on. Only read_file establishes a view: after an edit or write the
+// file differs from what the model last read, so it is listed as changed. A
 // result that compression removed or rewrote no longer carries those fields,
 // so the file counts as unread again. See "Bound context files" in CLAUDE.md.
 package ctxfiles
@@ -37,8 +38,8 @@ func IsVirtual(path string) bool {
 	return strings.HasPrefix(strings.TrimSpace(path), Scheme)
 }
 
-// Result header fields. Shared with read_file / edit_file / write_file, which
-// write them, and with compression, which must leave such results alone.
+// Result header fields. Written by read_file, and read by compression, which
+// must leave such results alone.
 const (
 	FieldView        = "view"
 	FieldContentSHA  = "content_sha"
@@ -47,8 +48,6 @@ const (
 	ViewFull         = "full"
 	ViewDiff         = "diff"
 	ViewUnchanged    = "unchanged"
-	ViewEdit         = "edit"
-	ViewWrite        = "write"
 	snapshotMaxAge   = 30 * 24 * time.Hour
 	snapshotPruneOdd = 200 // prune old snapshots on roughly 1 in N saves
 )
@@ -72,7 +71,7 @@ type Entry struct {
 
 // Set is the bound files of one turn plus the model's current view of each.
 // It is seeded from history at turn start and updated by the file tools as
-// the turn reads and edits, so a second read in the same turn is answered
+// the turn reads, so a second read in the same turn is answered
 // against the first.
 type Set struct {
 	mu       sync.Mutex
@@ -230,9 +229,7 @@ func (s *Set) Seed(messages []provider.Message) {
 		if m.Role != "tool" {
 			continue
 		}
-		switch m.Name {
-		case "read_file", "edit_file", "write_file":
-		default:
+		if m.Name != "read_file" {
 			continue
 		}
 		mapping, _, ok := msg.ParseFrontmatter(m.GetContent())
@@ -246,10 +243,10 @@ func (s *Set) Seed(messages []provider.Message) {
 		sha := msg.LookupScalar(mapping, FieldContentSHA)
 		base := msg.LookupScalar(mapping, FieldBaseSHA)
 		switch msg.LookupScalar(mapping, FieldView) {
-		case ViewFull, ViewWrite:
+		case ViewFull:
 			s.SetView(path, sha)
-		case ViewDiff, ViewEdit:
-			if !s.Advance(path, base, sha) && m.Name == "read_file" {
+		case ViewDiff:
+			if !s.Advance(path, base, sha) {
 				// A diff on a base the model no longer holds is a broken
 				// chain: what it holds is neither version.
 				s.SetView(path, "")

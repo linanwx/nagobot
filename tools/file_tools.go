@@ -457,16 +457,6 @@ func (t *WriteFileTool) run(ctx context.Context, args json.RawMessage) string {
 		"path":  resolvedPath,
 		"bytes": len(content),
 	}
-	// The model wrote the whole file, so it holds exactly this version.
-	if set := RuntimeContextFrom(ctx).ContextFiles; content != "" {
-		if f, ok := set.Lookup(resolvedPath); ok {
-			sha := ctxfiles.SHA(content)
-			fields[ctxfiles.FieldView] = ctxfiles.ViewWrite
-			fields[ctxfiles.FieldContentSHA] = sha
-			set.SaveSnapshot(content)
-			set.SetView(f.Path, sha)
-		}
-	}
 	return toolResult("write_file", fields, "")
 }
 
@@ -595,24 +585,6 @@ func (t *EditFileTool) run(ctx context.Context, args json.RawMessage) string {
 	fields := map[string]any{
 		"path":  displayPath,
 		"fuzzy": usedFuzzy,
-	}
-	// An edit on top of the version the model holds leaves it holding the
-	// edited version; an edit on top of anything else does not. Neither does a
-	// fuzzy edit: it rewrites quotes and dashes in normalized space, so the
-	// file now differs from the model's old copy plus its own replacement.
-	// Left unrecorded, the next turn lists the file as changed and the diff
-	// shows exactly what the fuzzy match did.
-	if set := RuntimeContextFrom(ctx).ContextFiles; set != nil && !usedFuzzy {
-		if f, ok := set.Lookup(resolvedPath); ok {
-			base, next := ctxfiles.SHA(string(content)), ctxfiles.SHA(final)
-			fields["path"] = resolvedPath
-			fields[ctxfiles.FieldView] = ctxfiles.ViewEdit
-			fields[ctxfiles.FieldBaseSHA] = base
-			fields[ctxfiles.FieldContentSHA] = next
-			if set.Advance(f.Path, base, next) {
-				set.SaveSnapshot(final)
-			}
-		}
 	}
 	return toolResult("edit_file", fields, "")
 }

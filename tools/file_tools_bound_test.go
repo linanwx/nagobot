@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/linanwx/nagobot/ctxfiles"
-	"github.com/linanwx/nagobot/provider"
 	"github.com/linanwx/nagobot/thread/msg"
 )
 
@@ -105,45 +104,6 @@ func TestReadVirtualFile(t *testing.T) {
 	}
 }
 
-func TestEditOnHeldVersionKeepsTheFileFresh(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "USER.md")
-	os.WriteFile(p, []byte("- tea\n- coffee\n"), 0o644)
-	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
-	runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
-
-	out, f := runTool(t, &EditFileTool{}, ctx, map[string]any{"path": p, "old_text": "- coffee", "new_text": "- cocoa"})
-	if f["view"] != "edit" || f["base_sha"] == "" || f["content_sha"] == "" {
-		t.Fatalf("edit result lacks view fields:\n%s", out)
-	}
-	if st := set.Stale(); len(st) != 0 {
-		t.Fatalf("own edit reported as a change: %+v", st)
-	}
-
-	// The same history, replayed, reaches the same view.
-	replay := ctxfiles.NewSet([]ctxfiles.File{{Path: p}}, "")
-	replay.Seed([]provider.Message{
-		{Role: "tool", Name: "read_file", Content: "---\ntool: read_file\nstatus: ok\npath: " + p + "\nview: full\ncontent_sha: " + f["base_sha"] + "\n---\n"},
-		{Role: "tool", Name: "edit_file", Content: out},
-	})
-	if st := replay.Stale(); len(st) != 0 {
-		t.Fatalf("replayed history reports a change: %+v", st)
-	}
-}
-
-func TestWriteBoundFileRecordsView(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "clarify.md")
-	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
-	_, f := runTool(t, &WriteFileTool{}, ctx, map[string]any{"path": p, "content": "- what time?\n"})
-	if f["view"] != "write" {
-		t.Fatalf("write result lacks view: %v", f)
-	}
-	if st := set.Stale(); len(st) != 0 {
-		t.Fatalf("own write reported stale: %+v", st)
-	}
-}
-
 // A bound file past the ordinary read limits still comes back whole: a
 // paginated read is never a view, so the file would be listed unread forever.
 func TestLargeBoundFileIsReadWhole(t *testing.T) {
@@ -204,22 +164,29 @@ func TestEmptiedBoundFileIsChangedThenEmpty(t *testing.T) {
 	}
 }
 
-// A fuzzy edit rewrites quotes and dashes the model did not write, so the
-// result must not claim the model holds the edited file.
-func TestFuzzyEditDoesNotRecordAView(t *testing.T) {
+// Only read_file records what the model holds. After its own edit or write
+// the file is listed as changed, and the next read diffs against the last
+// read.
+func TestEditAndWriteRecordNoView(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "USER.md")
-	os.WriteFile(p, []byte("- likes “jazz” – mostly\n- tea\n"), 0o644)
+	os.WriteFile(p, []byte("- tea\n- coffee\n"), 0o644)
 	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
 	runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
 
-	out, f := runTool(t, &EditFileTool{}, ctx, map[string]any{"path": p, "old_text": "- likes \"jazz\" - mostly", "new_text": "- likes \"blues\" - mostly"})
-	if f["fuzzy"] != "true" {
-		t.Fatalf("fixture did not take the fuzzy path:\n%s", out)
-	}
-	if f["view"] != "" {
-		t.Fatalf("a fuzzy edit claimed a view:\n%s", out)
+	out, f := runTool(t, &EditFileTool{}, ctx, map[string]any{"path": p, "old_text": "- coffee", "new_text": "- cocoa"})
+	if f["view"] != "" || f["content_sha"] != "" {
+		t.Fatalf("edit result carries view fields:\n%s", out)
 	}
 	if st := set.Stale(); len(st) != 1 || st[0].State != "changed" {
-		t.Fatalf("after a fuzzy edit the file must read as changed, got %+v", st)
+		t.Fatalf("after an edit the file must read as changed, got %+v", st)
+	}
+	runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
+
+	out, f = runTool(t, &WriteFileTool{}, ctx, map[string]any{"path": p, "content": "- water\n"})
+	if f["view"] != "" || f["content_sha"] != "" {
+		t.Fatalf("write result carries view fields:\n%s", out)
+	}
+	if st := set.Stale(); len(st) != 1 || st[0].State != "changed" {
+		t.Fatalf("after a write the file must read as changed, got %+v", st)
 	}
 }
