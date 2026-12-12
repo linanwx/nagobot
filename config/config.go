@@ -136,8 +136,11 @@ type ThreadConfig struct {
 	Temperature         float64            `json:"temperature,omitempty" yaml:"temperature,omitempty"`                 // defaults to 1.0
 	ContextWindowTokens int                `json:"contextWindowTokens,omitempty" yaml:"contextWindowTokens,omitempty"` // defaults to 300000
 	Compression         *CompressionConfig `json:"compression,omitempty" yaml:"compression,omitempty"`                 // Tier 2 / Tier 3 trigger percents
-	Models              []ModelRule        `json:"models,omitempty" yaml:"models,omitempty"`                           // typed model-routing rules (session/agent/specialty → provider/model)
-	Preview             *PreviewConfig     `json:"preview,omitempty" yaml:"preview,omitempty"`                         // override preview provider/model
+	// InjectedContext restores the old layout: identity, memory and knowledge
+	// injected into the system prompt instead of bound files the agent reads.
+	InjectedContext bool           `json:"injectedContext,omitempty" yaml:"injectedContext,omitempty"`
+	Models          []ModelRule    `json:"models,omitempty" yaml:"models,omitempty"`   // typed model-routing rules (session/agent/specialty → provider/model)
+	Preview         *PreviewConfig `json:"preview,omitempty" yaml:"preview,omitempty"` // override preview provider/model
 }
 
 // CompressionConfig sets where the compression tiers fire, as a percent of the

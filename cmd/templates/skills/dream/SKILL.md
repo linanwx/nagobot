@@ -21,7 +21,7 @@ This is a BACKGROUND task. You will NOT message the user.
    - **Conversation insights**: what the user actually wanted underneath the literal request; recurring patterns; corrections; how to serve them better next time.
    - **Connections**: links between today and what you already know about this user — ongoing projects, preferences, prior decisions.
    - **What you did not understand**: be honest about the gaps. Where did you guess instead of knowing: a term, a name, a reference to something you had no context for, an ambiguous request you resolved one way without asking, a preference you assumed, an answer the user seemed unhappy with but never said why? For each one, write the question you should ask the user to clear it up. Step 3 files these in `clarify.md`.
-   - **Tracked files the day made stale**: `file-track.md` is in your system prompt and catalogs this session's work files, saying what each one holds. Did anything said today change what one of them should *contain*? Name any such file here. Step 9 acts on it, and naming it in the dream is the record of an edit made while nobody was watching.
+   - **Tracked files the day made stale**: `file-track.md` is in your context and catalogs this session's work files, saying what each one holds. Did anything said today change what one of them should *contain*? Name any such file here. Step 9 acts on it, and naming it in the dream is the record of an edit made while nobody was watching.
 
 3. **Verify key third-party facts, then overwrite `dream.md`.** Before writing, identify external claims that affect advice, decisions, timing, or follow-ups — for example a business's location, shipping origin, delivery time, price, or policy.
    - **You MUST call tools again in this dream turn to verify each key third-party fact you intend to retain.** Use `web_search` to locate a source when needed, then `web_fetch` (or another appropriate tool) to inspect the authoritative source directly. Confirm the exact entity and claim, including the relevant date or region. A search snippet alone is not verification.
@@ -36,8 +36,8 @@ This is a BACKGROUND task. You will NOT message the user.
    - Keep it focused — one coherent reflection, not a transcript. Aim for something that will genuinely help future-you understand and serve this user.
    - Write the reflection only; the questions from step 2 go in `clarify.md` below, not here.
 
-   Then use `write_file` to overwrite `{{SESSIONDIR}}/clarify.md`: the questions to put to the user. It is injected into every turn of this session (the `to_clarify` block of your system prompt), so this list is how a daytime turn knows what to ask, and that is also why it must stay small.
-   - The current list is in your system prompt. Carry forward each question the conversation since has not answered, drop the ones it has, and add tonight's gaps from step 2.
+   Then use `write_file` to overwrite `{{SESSIONDIR}}/clarify.md`: the questions to put to the user. It rides in every turn of this session (as the `to_clarify` block or the bound clarify.md), so this list is how a daytime turn knows what to ask, and that is also why it must stay small.
+   - The current list is in your context. Carry forward each question the conversation since has not answered, drop the ones it has, and add tonight's gaps from step 2.
    - **At most 5 questions, most consequential first**, each as one bullet: the actual question to put to the user, then ` — ` and one short clause on why it matters. No headings, no preamble, no dates or sources. Write in the user's language.
    - The injected copy is cut at about 1500 characters and flagged as overlong, so a longer list loses its tail. Shorten wording before you drop a question.
    - No open questions → overwrite it with an empty file rather than inventing questions or leaving stale ones.
@@ -45,7 +45,7 @@ This is a BACKGROUND task. You will NOT message the user.
 
 4. **Keep `## Open commitments` in USER.md current.** This section is how every turn of this session, day or night, knows what the user is committed to. It survives the nightly overwrite of `dream.md`, which is why it lives in USER.md. The dream owns this section; session-reflect never edits it.
 
-   Take the path from the `file_path` of the `user_preference` section in your system prompt, and `read_file` it in this turn — the injected copy is not the file's bytes.
+   The path is `{{SESSIONDIR}}/USER.md`; `read_file` it in this turn before editing, and copy `old_text` from that output.
 
    - **Add** each commitment from step 2 that is concrete: a date or a window exists and the user has acted or decided (booked, scheduled, submitted, handed over). A plan still being discussed is not a commitment yet.
    - **Update** an item when the day changed its time, its status, or what it needs.
@@ -75,7 +75,7 @@ This is a BACKGROUND task. You will NOT message the user.
    frontmatter block that carries `task: dream` carries
    `session_summary` beside it. That is this session's current summary,
    verbatim, and it is the text you are judging. Use it rather than hunting for
-   your own `- {{SESSIONKEY}}: …` row in the system prompt's cross-session
+   your own `- {{SESSIONKEY}}: …` row in the cross-session
    awareness section: that section lists every session, and the row you need is
    one line among many. The prompt row remains a valid fallback if the wake
    field is somehow absent.
@@ -99,7 +99,7 @@ This is a BACKGROUND task. You will NOT message the user.
 
    **Leave the details out on purpose.** No progress, no status, no version numbers, no what-happened-today, no open questions. Those already live in three places that hold them better than one prompt row can — the conversation itself, `memory/`, and the dream you just wrote. A row that carries them is wrong the moment the work moves, and it is wrong *silently*, in every agent's system prompt, until some future night happens to notice.
 
-   **One single line — no line breaks anywhere.** This one is absolute: the summary is injected into every agent's system prompt as one `- <session key>: <summary>` row, and an embedded newline splits that row so the tail reads as a separate session.
+   **One single line — no line breaks anywhere.** This one is absolute: the summary is shown to every agent as one `- <session key>: <summary>` row, and an embedded newline splits that row so the tail reads as a separate session.
 
    Shape: a topic, optionally narrowed by who or what it concerns — `nagobot web 客户端`, `与 Alice 的日常对话`, `房屋租赁与搬家`, `英国签证与出入境`. Compare the old shape this replaces: `nagobot web client. Fixing the mobile paste crash and empty bubbles; v1.6.81 live on all three bots.` — everything after the first three words is detail that will be wrong next week. Three words is a good summary here, not a lazy one.
 
@@ -111,7 +111,7 @@ This is a BACKGROUND task. You will NOT message the user.
    exec: {{WORKSPACE}}/bin/nagobot set-summary {{SESSIONKEY}} "<summary>"
    ```
 
-   This feeds the cross-session awareness section injected into every agent's system prompt — it is how other sessions know what this one is about.
+   This feeds the cross-session list every agent reads (active_sessions) — it is how other sessions know what this one is about.
 
 7. **Plan what future-you should do — only when the past 24 hours or the open commitments leave something worth following up.** A problem step 5 found always counts, and so does an open commitment whose action clock or event clock falls before the next dream, or whose time falls today (7c), whether or not today mentioned it. Otherwise judge from the conversation already in context. If there is clearly nothing that particularly needs follow-up, skip this entire step: do not invent candidates, add a Follow-up section, or query cron just to look for work. If unsure whether something needs follow-up, continue with the checks below. When this step applies, three things live here. 7a and 7b are split by WHEN they want to happen and carry opposite bars; 7c is the morning agenda for a day that has commitments. Do all three.
 
@@ -150,7 +150,7 @@ This is a BACKGROUND task. You will NOT message the user.
 
    Read the rows whose wake session is `{{SESSIONKEY}}` and ignore the rest. **Match on what a job is FOR, not on its id** — the user may have asked for this reminder during the day and a waking turn already filed it under an id you would never have guessed, and your own earlier nights are in there too. Something already covered: leave it alone, unless the day moved its time or changed what it should say, in which case re-file it under **that job's** id, which updates it in place. (Skip this call entirely when there is nothing to schedule — it lists every job on the deployment, task text included, and that is not free.)
 
-   **Pin the day as well as you can — but never let an uncertain date stop you from scheduling.** `{{CALENDAR}}` in your system prompt covers today ±7 days, and nothing beyond.
+   **Pin the day as well as you can — but never let an uncertain date stop you from scheduling.** The calendar in your context (`current_context`) covers today ±7 days, and nothing beyond.
    - **Inside that window, read the date off the table.** Do not compute what is already written down.
    - **Outside it, derive the date one step at a time and write the derivation into `dream.md`** — e.g. `today 2026-08-09 Sunday → next Saturday 08-15 → the Saturday after that 08-22`. Beyond +7d the table cannot help you, and the written trail is the only thing anyone can check afterwards. A silent mental calculation is checkable by nobody, including tomorrow-you.
    - **When the day is genuinely uncertain, aim EARLY rather than late**, and say so in `--task`: tell the wake to re-file itself under the same id once it can see the real date. An early wake costs a silent turn and can correct itself; a late one has already missed the thing it was for.

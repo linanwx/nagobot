@@ -11,6 +11,7 @@ import (
 
 	"github.com/linanwx/nagobot/agent"
 	"github.com/linanwx/nagobot/config"
+	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/monitor"
 	"github.com/linanwx/nagobot/obs"
@@ -40,7 +41,8 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 	}
 
 	cfg := t.cfg()
-	promptParts := t.buildSystemPromptParts()
+	fileMode := t.fileContextMode()
+	promptParts := t.turnPrompt(fileMode)
 	systemPrompt := promptParts.Joined()
 	systemPromptTokens := 0
 	for _, m := range systemMessages(promptParts) {
@@ -58,7 +60,21 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 
 	buildCtx, buildSpan := obs.Start(ctx, "prompt.build")
 	sess := t.loadSession()
-	messages, turnUserMessages := t.buildMessageHistory(buildCtx, promptParts, userMessage, userMessageID, media, sess)
+
+	// Bound context files: list the ones the model does not hold in their
+	// current version on this turn's wake, ahead of the message itself. The
+	// model's view is seeded from what will actually be sent, after the
+	// context-budget trim: a read the trim drops is a read the model no longer
+	// has, and with a one-line system prompt that would be its identity.
+	var ctxSet *ctxfiles.Set
+	var annotate func([]provider.Message, string) string
+	if fileMode {
+		annotate = t.contextFilesAnnotator(&ctxSet)
+	}
+	messages, turnUserMessages := t.buildMessageHistory(buildCtx, promptParts, userMessage, userMessageID, media, sess, annotate)
+	if fileMode && len(turnUserMessages) > 0 {
+		userMessage = turnUserMessages[0].Content
+	}
 	buildSpan.Set(
 		obs.Len("system_prompt", systemPrompt),
 		obs.Int("msg_count", len(messages)),
@@ -116,6 +132,7 @@ func (t *Thread) run(ctx context.Context, userMessage, userMessageID string, med
 		SupportsAudio:         t.currentModelSupportsAudio(),
 		ImageReaderConfigured: cfg.Agents != nil && cfg.Agents.Def("imagereader") != nil,
 		AudioReaderConfigured: cfg.Agents != nil && cfg.Agents.Def("audioreader") != nil,
+		ContextFiles:          ctxSet,
 	})
 	t.resetHaltLoop()
 	t.mu.Lock()
@@ -211,17 +228,12 @@ func (t *Thread) buildSystemPromptParts() agent.Prompt {
 		return fallback
 	}
 
-	skillsSection := t.buildSkillsSection()
-	activeAgent.SetLocation(t.location())
-	activeAgent.SetSections(t.cfg().Sections)
-	activeAgent.Set("TOOLS", t.toolsForTurn().Names())
-	activeAgent.Set("SKILLS", skillsSection)
+	t.prepareAgent(activeAgent)
 	activeAgent.Set(agent.SectionUserMemory, t.buildUserSection())
 	activeAgent.Set(agent.SectionHeartbeatPrompt, t.buildHeartbeatSection())
 	activeAgent.Set(agent.SectionMemoryIndex, t.buildMemoryIndexSection())
 	activeAgent.Set(agent.SectionClarify, t.buildClarifySection())
 	activeAgent.Set(agent.SectionFileTrack, t.buildFileTrackSection())
-	activeAgent.Set(agent.VarExternalExecutors, t.externalExecutorsGuide())
 	parts := activeAgent.BuildParts()
 	if strings.TrimSpace(parts.Joined()) == "" {
 		return fallback
@@ -246,7 +258,9 @@ func systemMessages(p agent.Prompt) []provider.Message {
 // buildMessageHistory assembles the full message list for the LLM request,
 // including system prompt, session history, user message, and hook injections.
 // Returns the full messages slice and the turn-specific user messages (for write-ahead).
-func (t *Thread) buildMessageHistory(ctx context.Context, prompt agent.Prompt, userMessage, userMessageID string, media []string, sess *session.Session) ([]provider.Message, []provider.Message) {
+// annotate, when set, rewrites the wake given the history that will actually
+// be sent (after the context-budget trim); see the bound context files.
+func (t *Thread) buildMessageHistory(ctx context.Context, prompt agent.Prompt, userMessage, userMessageID string, media []string, sess *session.Session, annotate func(sent []provider.Message, wake string) string) ([]provider.Message, []provider.Message) {
 	messages := make([]provider.Message, 0, 3)
 	messages = append(messages, systemMessages(prompt)...)
 
@@ -278,6 +292,12 @@ func (t *Thread) buildMessageHistory(ctx context.Context, prompt agent.Prompt, u
 	// always kept). Same logic and budget as the in-loop guard; idempotent and
 	// ephemeral (the session file is untouched).
 	messages = trimMessageGroups(messages, toolDefsTokens, contextLoopBudget(contextWindowTokens, maxCompletionTokens))
+	if annotate != nil {
+		last := len(messages) - 1
+		userMessage = annotate(messages[:last], userMessage)
+		messages[last].Content = userMessage
+		turnUserMessages[0].Content = userMessage
+	}
 
 	requestEstimatedTokens := EstimateMessagesTokens(messages) + toolDefsTokens
 	logger.Debug(

@@ -12,7 +12,7 @@ Before writing anything, ask one question: **will a future turn plausibly act be
 
 ## Workflow
 
-1. **Locate USER.md**: read the `file_path` from the `user_preference` section in your system prompt. This is the canonical path to USER.md for the current session.
+1. **Locate USER.md**: it is `{{SESSIONDIR}}/USER.md` (the same path as the `user_preference` block's `file_path` when one is in your context).
 
 2. **Read current USER.md**: use `read_file` to load the existing content. If the file is empty or missing, you will create it from scratch.
 
@@ -107,13 +107,13 @@ Before writing anything, ask one question: **will a future turn plausibly act be
 
    Apply this gate before either destination below; moving material out of USER.md does not exempt it from verification.
 
-   USER.md is injected into your system prompt IN FULL on every turn of this session, so it can only carry **standing rules about how to serve this person** — one line each. The moment a finding is **material** rather than a rule, it does not belong there: reference tables, inventories, checklists, account/config mappings, protocols, procedures, research conclusions — anything the user will want *looked up* rather than *obeyed*.
+   USER.md is in your context IN FULL on every turn of this session, so it can only carry **standing rules about how to serve this person** — one line each. The moment a finding is **material** rather than a rule, it does not belong there: reference tables, inventories, checklists, account/config mappings, protocols, procedures, research conclusions — anything the user will want *looked up* rather than *obeyed*.
 
    Write that material to its own file instead:
 
    - **Location: the session directory root**, `{{SESSIONDIR}}/<name>.md`. Never a subdirectory — only files at the root are picked up and indexed; anything nested stays invisible permanently.
    - **Name it after the topic**, kebab-case: `fridge-inventory.md`, `driving-test-checklist.md`. Never a date-shaped name like `2026-08-09.md` — that is `memory/`'s naming convention, and a date-named file at the session root collides with the cross-session recall globs.
-   - **If a file on that topic already exists, update it — do not create a second one.** Your system prompt already catalogs this session's files; find the one that matches, `read_file` it, merge the new material in, and write it back. Two files on one subject means every future lookup finds half the answer.
+   - **If a file on that topic already exists, update it — do not create a second one.** Your context already catalogs this session's files (file-track.md); find the one that matches, `read_file` it, merge the new material in, and write it back. Two files on one subject means every future lookup finds half the answer.
    - **Write it to stand on its own.** A future turn opens this file cold, possibly months later, with none of today's conversation in context. Say what things are, not "the thing we discussed".
    - **A method gets one file per kind of task**, named `how-to-<task>.md` (`how-to-renew-car-tax.md`), in this shape:
 
@@ -145,7 +145,7 @@ Before writing anything, ask one question: **will a future turn plausibly act be
    - Apply step 5's verification gate to any key third-party fact a new or changed rule depends on. Keep the verified factual detail and evidence in the topic file; USER.md keeps only the standing rule, optionally pointing to that file.
    - Merge new findings with existing content. Do NOT duplicate entries that already exist.
    - If an existing entry conflicts with a newer observation, update it to reflect the latest preference.
-   - **Retire expired entries on every pass**, not only when the file is long. USER.md is injected in full on every turn, so a line that no longer applies costs every turn and can steer it wrong. Read every existing line under `## Preferences`, `## Facts`, `## Pitfalls` and any older heading, and delete a line when one of these holds:
+   - **Retire expired entries on every pass**, not only when the file is long. USER.md is read in full into every turn, so a line that no longer applies costs every turn and can steer it wrong. Read every existing line under `## Preferences`, `## Facts`, `## Pitfalls` and any older heading, and delete a line when one of these holds:
      - **No longer true**: a fact the user has since changed or contradicted (a renewed document, a new address, a device replaced), or a state that has passed (where they are this week, what they are waiting on now).
      - **Its situation is over**: a rule written for one task, trip, project, device or service that has finished or that the user no longer uses.
      - **Superseded or duplicated**: a newer line covers the same subject. Keep the newer one, and fold in anything the older one adds.
@@ -172,5 +172,5 @@ Before writing anything, ask one question: **will a future turn plausibly act be
 - Never write a failed or unconfirmed attempt up as a method (step 4, `### Methods`).
 - Never overwrite USER.md from scratch. Always read first, then merge. Same for a topic file that already exists.
 - Each reflection should be incremental — add what is new, update what changed, retire what has expired (step 6), leave the rest untouched.
-- USER.md holds rules, not material. It is injected in full on every turn of this session, so anything that belongs in a lookup rather than in your behavior belongs in its own file (step 5).
+- USER.md holds rules, not material. It is read in full into every turn of this session, so anything that belongs in a lookup rather than in your behavior belongs in its own file (step 5).
 - Never promote an assistant's earlier claim or an old memory into a verified fact or a user preference. Key third-party facts require fresh tool evidence before writing to either USER.md or a topic file; personal facts require the user's own message or a document they sent (step 5).
