@@ -236,6 +236,16 @@ func withContextFiles(payload string, stale []ctxfiles.Entry) string {
 	return sysmsg.BuildFrontmatter(mapping, body)
 }
 
+// contextFilesAnnotator returns buildMessageHistory's annotate step: it binds
+// this turn's files against the history that will actually be sent, stores
+// the set in *out for the turn's tools, and adds context_files to the wake.
+func (t *Thread) contextFilesAnnotator(out **ctxfiles.Set) func([]provider.Message, string) string {
+	return func(sent []provider.Message, wake string) string {
+		*out = t.contextFileSet(sent)
+		return withContextFiles(wake, (*out).Stale())
+	}
+}
+
 // contextFileSet binds this turn's files and seeds the model's view of each
 // from the history that will be sent.
 func (t *Thread) contextFileSet(history []provider.Message) *ctxfiles.Set {

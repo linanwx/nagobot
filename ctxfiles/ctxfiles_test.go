@@ -133,3 +133,28 @@ func TestIsViewResult(t *testing.T) {
 		t.Fatal("plain read recognised")
 	}
 }
+
+func TestDiffRenamedHeadingIsOneLine(t *testing.T) {
+	body := "- tea\n- jazz\n- short replies\n- walks\n"
+	old := "## Prefs\n" + body + "\n## Work\n- reports\n"
+	neu := "## Preferences\n" + body + "\n## Work\n- reports\n"
+	d, ok := Diff(old, neu)
+	if !ok || d != `renamed section "## Prefs" to "## Preferences"` {
+		t.Fatalf("renamed heading:\n%s", d)
+	}
+	// Renamed and edited: one rename line plus the edit, not the whole body.
+	neu = "## Preferences\n" + strings.Replace(body, "- walks\n", "- long walks\n", 1) + "\n## Work\n- reports\n"
+	d, _ = Diff(old, neu)
+	if strings.Count(d, "\n") > 2 || !strings.Contains(d, "renamed section") || strings.Contains(d, `"- tea"`) {
+		t.Fatalf("renamed and edited section repeated its body:\n%s", d)
+	}
+}
+
+func TestDiffLineMovedAcrossSectionsIsOneLine(t *testing.T) {
+	old := "## Open\n- book dentist\n- renew passport\n\n## Done\n- pay rent\n"
+	neu := "## Open\n- renew passport\n\n## Done\n- pay rent\n- book dentist\n"
+	d, ok := Diff(old, neu)
+	if !ok || strings.Count(d, "book dentist") != 1 || !strings.Contains(d, `moved "- book dentist" (after "- pay rent")`) {
+		t.Fatalf("cross-section move:\n%s", d)
+	}
+}

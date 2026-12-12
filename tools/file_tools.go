@@ -104,16 +104,22 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 		if !ok {
 			return toolError("read_file", fmt.Sprintf("unknown virtual file: %s (bound here: %s)", a.Path, strings.Join(virtualPaths(set), ", ")))
 		}
-		content, ok := ctxfiles.Content(f)
-		if !ok {
-			return toolError("read_file", fmt.Sprintf("virtual file is empty right now: %s", f.Path))
-		}
+		content, _ := ctxfiles.Content(f)
 		return t.readBound(set, f, a, content)
 	}
 
 	path := resolveToolPath(a.Path, t.workspace)
 	resolvedPath := absOrOriginal(path)
 	logger.Debug("read_file resolved path", "inputPath", a.Path, "resolvedPath", resolvedPath)
+
+	// A bound file that is missing or empty is still a view: a model that
+	// read it before is told it is now empty, rather than an error that
+	// leaves it listed as changed on every turn.
+	if f, ok := set.Lookup(resolvedPath); ok && a.Offset <= 0 && a.Limit <= 0 && a.Tail <= 0 {
+		if content, has := ctxfiles.Content(f); !has {
+			return t.readBound(set, f, a, content)
+		}
+	}
 
 	info, err := os.Stat(path)
 	if err != nil {
@@ -187,6 +193,15 @@ func (t *ReadFileTool) readBound(set *ctxfiles.Set, f ctxfiles.File, a readFileA
 				}, promptReadDiff.Text()+"\n\n"+d)
 			}
 		}
+	}
+	if content == "" {
+		fields := map[string]any{
+			"path":                   f.Path,
+			ctxfiles.FieldView:       ctxfiles.ViewFull,
+			ctxfiles.FieldContentSHA: sha,
+		}
+		set.SetView(f.Path, sha)
+		return toolResult("read_file", fields, promptReadBoundEmpty.Text())
 	}
 	fields, body, errResult := renderTextWindow(readFileArgs{Path: a.Path, whole: true}, content, f.Path)
 	if errResult != "" {
@@ -582,8 +597,12 @@ func (t *EditFileTool) run(ctx context.Context, args json.RawMessage) string {
 		"fuzzy": usedFuzzy,
 	}
 	// An edit on top of the version the model holds leaves it holding the
-	// edited version; an edit on top of anything else does not.
-	if set := RuntimeContextFrom(ctx).ContextFiles; set != nil {
+	// edited version; an edit on top of anything else does not. Neither does a
+	// fuzzy edit: it rewrites quotes and dashes in normalized space, so the
+	// file now differs from the model's old copy plus its own replacement.
+	// Left unrecorded, the next turn lists the file as changed and the diff
+	// shows exactly what the fuzzy match did.
+	if set := RuntimeContextFrom(ctx).ContextFiles; set != nil && !usedFuzzy {
 		if f, ok := set.Lookup(resolvedPath); ok {
 			base, next := ctxfiles.SHA(string(content)), ctxfiles.SHA(final)
 			fields["path"] = resolvedPath

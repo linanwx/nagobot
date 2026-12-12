@@ -167,3 +167,59 @@ func TestLargeBoundFileIsReadWhole(t *testing.T) {
 		t.Fatalf("unbound file lost its read limit: %v", f)
 	}
 }
+
+// A bound file emptied or deleted after the model read it is reported
+// changed, and reading it records the empty version instead of erroring and
+// staying listed forever.
+func TestEmptiedBoundFileIsChangedThenEmpty(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		p := filepath.Join(t.TempDir(), "clarify.md")
+		os.WriteFile(p, []byte("- Which day is the exam?\n"), 0o644)
+		ctx, set := boundCtx(t, ctxfiles.File{Path: p})
+		runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
+
+		if remove {
+			os.Remove(p)
+		} else {
+			os.WriteFile(p, []byte("\n"), 0o644)
+		}
+		st := set.Stale()
+		if len(st) != 1 || st[0].State != "changed" {
+			t.Fatalf("remove=%v: an emptied file must be listed changed, got %+v", remove, st)
+		}
+		out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
+		if f["status"] != "ok" || f["view"] != "full" || !strings.Contains(out, "empty") {
+			t.Fatalf("remove=%v: emptied read is not an empty view:\n%s", remove, out)
+		}
+		if st := set.Stale(); len(st) != 0 {
+			t.Fatalf("remove=%v: still listed after reading: %+v", remove, st)
+		}
+	}
+
+	// A bound file that never had content is not offered at all.
+	p := filepath.Join(t.TempDir(), "USER.md")
+	_, set := boundCtx(t, ctxfiles.File{Path: p})
+	if st := set.Stale(); len(st) != 0 {
+		t.Fatalf("a missing file the model never read was offered: %+v", st)
+	}
+}
+
+// A fuzzy edit rewrites quotes and dashes the model did not write, so the
+// result must not claim the model holds the edited file.
+func TestFuzzyEditDoesNotRecordAView(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "USER.md")
+	os.WriteFile(p, []byte("- likes “jazz” – mostly\n- tea\n"), 0o644)
+	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
+	runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
+
+	out, f := runTool(t, &EditFileTool{}, ctx, map[string]any{"path": p, "old_text": "- likes \"jazz\" - mostly", "new_text": "- likes \"blues\" - mostly"})
+	if f["fuzzy"] != "true" {
+		t.Fatalf("fixture did not take the fuzzy path:\n%s", out)
+	}
+	if f["view"] != "" {
+		t.Fatalf("a fuzzy edit claimed a view:\n%s", out)
+	}
+	if st := set.Stale(); len(st) != 1 || st[0].State != "changed" {
+		t.Fatalf("after a fuzzy edit the file must read as changed, got %+v", st)
+	}
+}

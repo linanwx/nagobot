@@ -35,6 +35,7 @@ var (
 	promptReadAudioDelegate    = prompts.Declare("tool-results/read-file-audio-delegate", prompts.OneLine())
 	promptReadPDF              = prompts.Declare("tool-results/read-file-pdf", prompts.OneLine())
 	promptReadUnchanged        = prompts.Declare("tool-results/read-file-unchanged", prompts.OneLine())
+	promptReadBoundEmpty       = prompts.Declare("tool-results/read-file-bound-empty", prompts.OneLine())
 	promptReadDiff             = prompts.Declare("tool-results/read-file-diff", prompts.OneLine())
 	promptVirtualReadOnly      = prompts.Declare("tool-results/virtual-file-read-only", prompts.OneLine())
 

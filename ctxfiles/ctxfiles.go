@@ -135,19 +135,21 @@ func (s *Set) Paths() []string {
 	return out
 }
 
-// Content returns a bound file's current content. ok is false for a real
-// file that does not exist or is empty; such a file is not offered to the
-// model until it has content.
+// Content returns a bound file's current content. ok is false for a file
+// that does not exist or holds only whitespace, and the content is then ""
+// so that such a file always has the one hash, SHA(""). It is not offered
+// to a model that never read it, and is reported changed to one that did.
 func Content(f File) (string, bool) {
+	var c string
 	if f.Gen != nil {
-		c := f.Gen()
-		return c, strings.TrimSpace(c) != ""
+		c = f.Gen()
+	} else if data, err := os.ReadFile(f.Path); err == nil {
+		c = string(data)
 	}
-	data, err := os.ReadFile(f.Path)
-	if err != nil || len(strings.TrimSpace(string(data))) == 0 {
+	if strings.TrimSpace(c) == "" {
 		return "", false
 	}
-	return string(data), true
+	return c, true
 }
 
 // SHA is the content hash used in views: 12 hex digits of sha256.
@@ -202,14 +204,15 @@ func (s *Set) Stale() []Entry {
 	var out []Entry
 	for _, f := range s.files {
 		content, ok := Content(f)
-		if !ok {
-			continue
-		}
 		v := s.View(f.Path)
 		switch {
+		case v == "" && !ok:
+			// Nothing to offer yet.
 		case v == "":
 			out = append(out, Entry{Path: f.Path, State: "unread"})
 		case v != SHA(content):
+			// Includes a file that was emptied or deleted after the model
+			// read it: its old copy is no longer true, so it must hear so.
 			out = append(out, Entry{Path: f.Path, State: "changed"})
 		}
 	}
