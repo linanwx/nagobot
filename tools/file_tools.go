@@ -105,19 +105,20 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 			return toolError("read_file", fmt.Sprintf("unknown virtual file: %s (bound here: %s)", a.Path, strings.Join(virtualPaths(set), ", ")))
 		}
 		content, _ := ctxfiles.Content(f)
-		return t.readBound(set, f, a, content)
+		return t.readBound(set, f, a, content, false)
 	}
 
 	path := resolveToolPath(a.Path, t.workspace)
 	resolvedPath := absOrOriginal(path)
 	logger.Debug("read_file resolved path", "inputPath", a.Path, "resolvedPath", resolvedPath)
 
-	// A bound file that is missing or empty is still a view: a model that
-	// read it before is told it is now empty, rather than an error that
-	// leaves it listed as changed on every turn.
+	// A bound file that is missing or empty is still a view: the read shows
+	// its content removed like any diff, and a deleted file says so in the
+	// header, rather than an error that leaves it listed as changed forever.
 	if f, ok := set.Lookup(resolvedPath); ok && a.Offset <= 0 && a.Limit <= 0 && a.Tail <= 0 {
 		if content, has := ctxfiles.Content(f); !has {
-			return t.readBound(set, f, a, content)
+			_, statErr := os.Stat(path)
+			return t.readBound(set, f, a, content, os.IsNotExist(statErr))
 		}
 	}
 
@@ -147,7 +148,7 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 	default:
 		if f, ok := set.Lookup(resolvedPath); ok && a.Offset <= 0 && a.Limit <= 0 && a.Tail <= 0 {
 			if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
-				return t.readBound(set, f, a, string(data))
+				return t.readBound(set, f, a, string(data), false)
 			}
 		}
 		return t.handleText(a, path, resolvedPath)
@@ -170,38 +171,44 @@ func virtualPaths(set *ctxfiles.Set) []string {
 // list when that is shorter than the file, otherwise the file itself. Only a
 // complete read records a view; a file too large for one read is returned
 // paginated like any other and stays unread.
-func (t *ReadFileTool) readBound(set *ctxfiles.Set, f ctxfiles.File, a readFileArgs, content string) string {
+func (t *ReadFileTool) readBound(set *ctxfiles.Set, f ctxfiles.File, a readFileArgs, content string, deleted bool) string {
 	sha := ctxfiles.SHA(content)
 	view := set.View(f.Path)
+	header := func(fields map[string]any) map[string]any {
+		if deleted {
+			fields["deleted"] = true
+		}
+		return fields
+	}
 	if !a.Full && view == sha {
-		return toolResult("read_file", map[string]any{
+		return toolResult("read_file", header(map[string]any{
 			"path":                   f.Path,
 			ctxfiles.FieldView:       ctxfiles.ViewUnchanged,
 			ctxfiles.FieldContentSHA: sha,
-		}, promptReadUnchanged.Text())
+		}), promptReadUnchanged.Text())
 	}
 	if !a.Full && view != "" {
 		if old, ok := set.Snapshot(view); ok {
-			if d, ok := ctxfiles.Diff(old, content); ok && len(d) < len(content) {
+			if d, ok := ctxfiles.Diff(old, content); ok && (content == "" || len(d) < len(content)) {
 				set.SaveSnapshot(content)
 				set.SetView(f.Path, sha)
-				return toolResult("read_file", map[string]any{
+				return toolResult("read_file", header(map[string]any{
 					"path":                   f.Path,
 					ctxfiles.FieldView:       ctxfiles.ViewDiff,
 					ctxfiles.FieldBaseSHA:    view,
 					ctxfiles.FieldContentSHA: sha,
-				}, promptReadDiff.Text()+"\n\n"+d)
+				}), promptReadDiff.Text()+"\n\n"+d)
 			}
 		}
 	}
 	if content == "" {
-		fields := map[string]any{
+		set.SaveSnapshot(content)
+		set.SetView(f.Path, sha)
+		return toolResult("read_file", header(map[string]any{
 			"path":                   f.Path,
 			ctxfiles.FieldView:       ctxfiles.ViewFull,
 			ctxfiles.FieldContentSHA: sha,
-		}
-		set.SetView(f.Path, sha)
-		return toolResult("read_file", fields, promptReadBoundEmpty.Text())
+		}), "")
 	}
 	fields, body, errResult := renderTextWindow(readFileArgs{Path: a.Path, whole: true}, content, f.Path)
 	if errResult != "" {

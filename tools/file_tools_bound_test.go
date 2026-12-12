@@ -131,7 +131,7 @@ func TestLargeBoundFileIsReadWhole(t *testing.T) {
 // A bound file emptied or deleted after the model read it is reported
 // changed, and reading it records the empty version instead of erroring and
 // staying listed forever.
-func TestEmptiedBoundFileIsChangedThenEmpty(t *testing.T) {
+func TestEmptiedOrDeletedBoundFileReadsAsADiff(t *testing.T) {
 	for _, remove := range []bool{false, true} {
 		p := filepath.Join(t.TempDir(), "clarify.md")
 		os.WriteFile(p, []byte("- Which day is the exam?\n"), 0o644)
@@ -148,8 +148,11 @@ func TestEmptiedBoundFileIsChangedThenEmpty(t *testing.T) {
 			t.Fatalf("remove=%v: an emptied file must be listed changed, got %+v", remove, st)
 		}
 		out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p})
-		if f["status"] != "ok" || f["view"] != "full" || !strings.Contains(out, "empty") {
-			t.Fatalf("remove=%v: emptied read is not an empty view:\n%s", remove, out)
+		if f["status"] != "ok" || f["view"] != "diff" || !strings.Contains(out, "removed") {
+			t.Fatalf("remove=%v: emptied read does not diff the content away:\n%s", remove, out)
+		}
+		if (f["deleted"] == "true") != remove {
+			t.Fatalf("remove=%v: deleted header wrong:\n%s", remove, out)
 		}
 		if st := set.Stale(); len(st) != 0 {
 			t.Fatalf("remove=%v: still listed after reading: %+v", remove, st)
