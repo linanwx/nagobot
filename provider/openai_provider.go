@@ -123,9 +123,12 @@ func init() {
 	// gpt-5.4 are not offered on this route. The API base is fixed; an
 	// OPENAI_API_BASE or providers.openai.apiBase meant for the API-key
 	// provider must not redirect a subscription token elsewhere.
+	//
+	// gpt-5.6-sol and gpt-5.6-terra are not offered here any more: Codex took
+	// them out of its picker on 2026-12-02 and moves every thread still on
+	// them to gpt-6.2-sol / gpt-6.1-terra on 2026-12-23. They stay on the
+	// API-key provider, where OpenAI has announced no retirement.
 	oauthModels := append(append([]openAIModel{}, gpt6Models...),
-		openAIModel{"gpt-5.6-sol", effortsToUltra, longContextPriceBreak},
-		openAIModel{"gpt-5.6-terra", effortsToUltra, longContextPriceBreak},
 		openAIModel{"gpt-5.6-luna", effortsToMax, longContextPriceBreak},
 	)
 	registerOpenAIModels("openai-oauth", oauthModels, ProviderRegistration{

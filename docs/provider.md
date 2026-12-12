@@ -46,19 +46,19 @@ not verified balance or a successful live request. See the official
 [Search API](https://api-docs.deepseek.com/api/search/) and
 [Fetch API](https://api-docs.deepseek.com/api/fetch/).
 
-OpenRouter (Kimi K2.6):
+OpenRouter (DeepSeek V4.1 Flash):
 
 ```yaml
 thread:
   provider: openrouter
-  modelType: moonshotai/kimi-k2.6
+  modelType: deepseek/deepseek-v4.1-flash
 
 providers:
   openrouter:
     apiKey: sk-or-v1-xxx
 ```
 
-When using `moonshotai/kimi-k2.6`, provider routing to Moonshot is applied automatically.
+When using `deepseek/deepseek-v4.1-flash`, provider routing to DeepSeek is applied automatically.
 
 OpenCode Go (Haiku / Qwen / GLM / DeepSeek / Step / Hy4):
 
@@ -153,7 +153,7 @@ Moonshot CN (official) config example:
 ```yaml
 thread:
   provider: moonshot-cn
-  modelType: kimi-k2.6
+  modelType: kimi-k3
 
 providers:
   moonshotCN:
@@ -166,7 +166,7 @@ Moonshot Global (official) config example:
 ```yaml
 thread:
   provider: moonshot-global
-  modelType: kimi-k2.6
+  modelType: kimi-k3
 
 providers:
   moonshotGlobal:

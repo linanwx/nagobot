@@ -20,11 +20,10 @@ const (
 
 func init() {
 	RegisterProvider("moonshot-cn", ProviderRegistration{
-		Models:       []string{"kimi-k3", "kimi-k2.6"},
-		VisionModels: []string{"kimi-k3", "kimi-k2.6"},
+		Models:       []string{"kimi-k3"},
+		VisionModels: []string{"kimi-k3"},
 		ContextWindows: map[string]int{
-			"kimi-k3":   1048576,
-			"kimi-k2.6": 262144,
+			"kimi-k3": 1048576,
 		},
 		EnvKey:  "MOONSHOT_API_KEY",
 		EnvBase: "MOONSHOT_API_BASE",
@@ -34,11 +33,10 @@ func init() {
 	})
 
 	RegisterProvider("moonshot-global", ProviderRegistration{
-		Models:       []string{"kimi-k3", "kimi-k2.6"},
-		VisionModels: []string{"kimi-k3", "kimi-k2.6"},
+		Models:       []string{"kimi-k3"},
+		VisionModels: []string{"kimi-k3"},
 		ContextWindows: map[string]int{
-			"kimi-k3":   1048576,
-			"kimi-k2.6": 262144,
+			"kimi-k3": 1048576,
 		},
 		EnvKey:  "MOONSHOT_GLOBAL_API_KEY",
 		EnvBase: "MOONSHOT_GLOBAL_API_BASE",
@@ -67,8 +65,6 @@ func moonshotRequestTemperature(modelType string, configured float64) (float64, 
 		// parameters must be omitted from the request entirely. Returning 0
 		// makes the caller skip setting Temperature.
 		return 0, true
-	case "kimi-k2.6":
-		return 1, true
 	}
 	return configured, false
 }
@@ -161,11 +157,6 @@ func (p *MoonshotProvider) Chat(ctx context.Context, req *Request) (ChatResult, 
 	}
 
 	var requestOpts []oaioption.RequestOption
-	if strings.TrimSpace(p.modelType) == "kimi-k2.6" {
-		requestOpts = append(requestOpts,
-			oaioption.WithJSONSet("extra_body.chat_template_kwargs.thinking", true),
-		)
-	}
 
 	resp := &Response{ProviderLabel: p.providerName, ModelLabel: p.modelName}
 	adapter := newStreamAdapter(ctx, resp)

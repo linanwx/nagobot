@@ -12,7 +12,6 @@ func TestMoonshotRequestTemperature(t *testing.T) {
 		// K3 fixes sampling server-side: temperature must be omitted (0).
 		{"kimi-k3", 0.7, 0, true},
 		{"kimi-k3", 1, 0, true},
-		{"kimi-k2.6", 0.7, 1, true},
 		{"other-model", 0.7, 0.7, false},
 	}
 	for _, c := range cases {
@@ -28,9 +27,8 @@ func TestMoonshotReasoningEffort(t *testing.T) {
 	if got := moonshotReasoningEffort("kimi-k3"); got != "max" {
 		t.Errorf("kimi-k3 effort = %q, want max", got)
 	}
-	// K2.x must not receive reasoning_effort (they use chat_template_kwargs).
-	if got := moonshotReasoningEffort("kimi-k2.6"); got != "" {
-		t.Errorf("kimi-k2.6 effort = %q, want empty", got)
+	if got := moonshotReasoningEffort("other-model"); got != "" {
+		t.Errorf("other-model effort = %q, want empty", got)
 	}
 }
 
