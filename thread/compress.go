@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/provider"
 	"github.com/linanwx/nagobot/thread/msg"
@@ -434,6 +435,12 @@ func isHeartbeatSkipTurn(turnMessages []provider.Message) bool {
 // drift: a fresh skill call would retroactively compress an arbitrarily
 // old copy, invalidating every prefix hash after that position.
 func computeToolCompressed(m *provider.Message) string {
+	// A bound context file the model holds is exempt: rewritten, it would
+	// still look like a complete read while the model holds only part of it.
+	// It leaves the history only with its whole turn (Tier 2/3, the trim).
+	if ctxfiles.IsViewResult(m.Content) {
+		return ""
+	}
 	if m.Name == "use_skill" {
 		skillName := extractSkillName(m.Content)
 		if skillName == "" {
@@ -525,6 +532,7 @@ func computeWakeCompressed(m *provider.Message) string {
 var wakeTrimKeys = map[string]bool{
 	"thread": true, "session": true, "session_dir": true, "delivery": true, "action": true, "agent": true,
 	"supports_vision": true, "supports_audio": true, "supports_pdf": true,
+	"context_files": true,
 }
 
 // SplitFrontmatter is a re-export of msg.SplitFrontmatter so existing callers

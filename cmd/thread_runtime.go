@@ -314,6 +314,13 @@ func buildThreadManager(cfg *config.Config, enableSessions bool) (*thread.Manage
 			}
 			return c.GetCompressionPercents()
 		},
+		InjectedContextFn: func() bool {
+			c, err := config.Load()
+			if err != nil {
+				return cfg.Thread.InjectedContext
+			}
+			return c.Thread.InjectedContext
+		},
 		ExecutorsFn: func() *config.ExecutorsConfig {
 			c, err := config.Load()
 			if err != nil {

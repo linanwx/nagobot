@@ -13,3 +13,10 @@ var (
 	promptHeaderCurrentContext    = prompts.Declare("headers/current-context", prompts.OneLine())
 	promptHeaderActiveSessions    = prompts.Declare("headers/active-sessions", prompts.OneLine())
 )
+
+// GlobalAbout, WorldKnowledgeAbout and PeopleKnowledgeAbout are the header
+// lines of those blocks, for a session that binds the files instead of
+// receiving them injected (shown in the read result).
+func GlobalAbout() string          { return promptHeaderGlobalInstruction.Text() }
+func WorldKnowledgeAbout() string  { return promptHeaderWorldKnowledge.Text() }
+func PeopleKnowledgeAbout() string { return promptHeaderPeopleKnowledge.Text() }

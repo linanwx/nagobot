@@ -22,7 +22,7 @@ func newIDTestThread() *Thread {
 // in the session package holds the second.
 func TestBuildMessageHistory_KeepsClientMessageID(t *testing.T) {
 	th := newIDTestThread()
-	_, turnUserMessages := th.buildMessageHistory(t.Context(), agent.Prompt{Static: "sys"}, "hello", "web-abc123", nil, nil)
+	_, turnUserMessages := th.buildMessageHistory(t.Context(), agent.Prompt{Static: "sys"}, "hello", "web-abc123", nil, nil, nil)
 	if len(turnUserMessages) == 0 {
 		t.Fatal("expected a turn user message")
 	}
@@ -35,7 +35,7 @@ func TestBuildMessageHistory_KeepsClientMessageID(t *testing.T) {
 // the field must stay empty so the session store assigns its own.
 func TestBuildMessageHistory_EmptyIDLeavesAssignmentToStore(t *testing.T) {
 	th := newIDTestThread()
-	_, turnUserMessages := th.buildMessageHistory(t.Context(), agent.Prompt{Static: "sys"}, "hello", "", nil, nil)
+	_, turnUserMessages := th.buildMessageHistory(t.Context(), agent.Prompt{Static: "sys"}, "hello", "", nil, nil, nil)
 	if len(turnUserMessages) == 0 {
 		t.Fatal("expected a turn user message")
 	}

@@ -97,23 +97,14 @@ func (a *Agent) BuildParts() Prompt {
 	if a == nil {
 		return Prompt{}
 	}
+	now := a.now()
 
-	// ── Stage 1: Agent personality ──
-	body := a.readTemplate()
-	agentHeader := fmt.Sprintf("---\ntype: agent_identity\nfile_path: %s\nprompt: %s\n---", a.templatePath(), promptHeaderAgentIdentity.Text())
-	static := agentHeader + "\n\n" + strings.TrimSpace(body)
-
-	// ── Stage 2: Core sections (unconditional auto-append) ──
-	if a.sections != nil {
-		a.sections.Reload()
-		if a.sections.Count() > 0 {
-			coreHeader := "---\ntype: core_mechanism\nfile_path: internal\nprompt: " + promptHeaderCoreMechanism.Text() + "\n---"
-			static = strings.TrimSpace(static) + "\n\n" + coreHeader + "\n\n" + a.sections.Assemble()
-		}
+	// ── Stages 1–3: identity, core sections, GLOBAL.md ──
+	// IdentityBlock reads the template, which populates a.meta for the rest.
+	static := a.rawIdentityBlock()
+	if core := a.rawCoreBlock(); core != "" {
+		static = strings.TrimSpace(static) + "\n\n" + core
 	}
-
-	// ── Stage 3: Global instruction — user-editable, never overwritten by
-	// onboard --sync. Deployment-wide and rarely edited, so it is static. ──
 	if a.workspace != "" {
 		if globalContent := buildGlobal(a.workspace); globalContent != "" {
 			globalPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "GLOBAL.md"))
@@ -122,16 +113,10 @@ func (a *Agent) BuildParts() Prompt {
 		}
 	}
 
-	now := time.Now()
-	if a.loc != nil {
-		now = now.In(a.loc)
-	}
-
 	// ── Stage 4: Current date. It used to sit in the first core section,
 	// which made every midnight rewrite the prompt from that point on. ──
 	var dyn []string
-	dyn = append(dyn, "---\ntype: current_context\nfile_path: internal\nprompt: "+promptHeaderCurrentContext.Text()+"\n---\n\n"+
-		"- Date: "+now.Format(dateLayout)+"\n- Calendar:\n"+formatCalendar(now))
+	dyn = append(dyn, a.rawCurrentContextBlock(now))
 
 	// ── Stage 5: Deployment-wide blocks rewritten by nightly jobs ──
 	if a.workspace != "" {
@@ -159,22 +144,16 @@ func (a *Agent) BuildParts() Prompt {
 
 		// Active sessions — one line per session, rewritten whenever any
 		// session's dream updates its summary.
-		ssPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "sessions_summary.json"))
-		ssHeader := fmt.Sprintf("---\ntype: active_sessions\nfile_path: %s\nprompt: %s\n---", ssPath, promptHeaderActiveSessions.Text())
-		dyn = append(dyn, ssHeader+"\n\n"+buildSessionsSummary(a.workspace))
+		dyn = append(dyn, a.rawSessionsBlock())
 	}
 
 	// ── Stage 6: Per-session sections (frontmatter opt-in) ──
-	var consumed map[string]bool
-	if len(a.meta.Sections) > 0 {
-		consumed = make(map[string]bool, len(a.meta.Sections))
-		for _, name := range a.meta.Sections {
-			if val, ok := a.vars[name]; ok {
-				formatted := formatVar(val)
-				if strings.TrimSpace(formatted) != "" {
-					dyn = append(dyn, formatted)
-				}
-				consumed[name] = true
+	consumed := a.sectionVarsConsumed()
+	for _, name := range a.meta.Sections {
+		if val, ok := a.vars[name]; ok {
+			formatted := formatVar(val)
+			if strings.TrimSpace(formatted) != "" {
+				dyn = append(dyn, formatted)
 			}
 		}
 	}
@@ -183,6 +162,94 @@ func (a *Agent) BuildParts() Prompt {
 		Static:  a.resolvePlaceholders(static, now, consumed),
 		Dynamic: a.resolvePlaceholders(strings.Join(dyn, "\n\n"), now, consumed),
 	}
+}
+
+func (a *Agent) now() time.Time {
+	now := time.Now()
+	if a.loc != nil {
+		now = now.In(a.loc)
+	}
+	return now
+}
+
+// sectionVarsConsumed marks the per-session section vars this agent renders
+// as blocks of their own, so placeholder resolution leaves them alone.
+func (a *Agent) sectionVarsConsumed() map[string]bool {
+	consumed := make(map[string]bool, len(a.meta.Sections))
+	for _, name := range a.meta.Sections {
+		if _, ok := a.vars[name]; ok {
+			consumed[name] = true
+		}
+	}
+	return consumed
+}
+
+func (a *Agent) rawIdentityBlock() string {
+	body := a.readTemplate()
+	header := fmt.Sprintf("---\ntype: agent_identity\nfile_path: %s\nprompt: %s\n---", a.templatePath(), promptHeaderAgentIdentity.Text())
+	return header + "\n\n" + strings.TrimSpace(body)
+}
+
+func (a *Agent) rawCoreBlock() string {
+	if a.sections == nil {
+		return ""
+	}
+	a.sections.Reload()
+	if a.sections.Count() == 0 {
+		return ""
+	}
+	coreHeader := "---\ntype: core_mechanism\nfile_path: internal\nprompt: " + promptHeaderCoreMechanism.Text() + "\n---"
+	return coreHeader + "\n\n" + a.sections.Assemble()
+}
+
+func (a *Agent) rawCurrentContextBlock(now time.Time) string {
+	return "---\ntype: current_context\nfile_path: internal\nprompt: " + promptHeaderCurrentContext.Text() + "\n---\n\n" +
+		"- Date: " + now.Format(dateLayout) + "\n- Calendar:\n" + formatCalendar(now)
+}
+
+func (a *Agent) rawSessionsBlock() string {
+	ssPath, _ := filepath.Abs(filepath.Join(a.workspace, "system", "sessions_summary.json"))
+	ssHeader := fmt.Sprintf("---\ntype: active_sessions\nfile_path: %s\nprompt: %s\n---", ssPath, promptHeaderActiveSessions.Text())
+	return ssHeader + "\n\n" + buildSessionsSummary(a.workspace)
+}
+
+// The blocks below are the same text BuildParts assembles, one at a time,
+// for a session that binds them as virtual context files instead of
+// receiving them in its system prompt.
+
+// IdentityBlock is the agent template (its identity and working rules).
+func (a *Agent) IdentityBlock() string {
+	block := a.rawIdentityBlock()
+	return a.resolvePlaceholders(block, a.now(), a.sectionVarsConsumed())
+}
+
+// CoreBlock is the core sections: how nagobot works, for every agent.
+func (a *Agent) CoreBlock() string {
+	a.readTemplate()
+	return a.resolvePlaceholders(a.rawCoreBlock(), a.now(), a.sectionVarsConsumed())
+}
+
+// CurrentContextBlock is today's date and the calendar around it.
+func (a *Agent) CurrentContextBlock() string {
+	return a.rawCurrentContextBlock(a.now())
+}
+
+// SessionsBlock is the one-line-per-session summary of the deployment.
+func (a *Agent) SessionsBlock() string {
+	if a.workspace == "" {
+		return ""
+	}
+	return a.rawSessionsBlock()
+}
+
+// DeclaresSection reports whether the agent's frontmatter lists the named
+// per-session section (it reads the template if it has not been read yet).
+func (a *Agent) DeclaresSection(name string) bool {
+	if a == nil {
+		return false
+	}
+	a.readTemplate()
+	return a.declaresSection(name)
 }
 
 // resolvePlaceholders fills the {{...}} placeholders in one part of the

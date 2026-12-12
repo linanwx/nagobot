@@ -249,7 +249,7 @@ when the question is "what did they tell me to do / not do", this is the file,
 and the dated memory files are the fallback.
 
 **Grep it only for OTHER sessions.** Your own session's `USER.md` is already
-injected into your prompt IN FULL — the `type: user_preference` section — so
+in your context IN FULL (read at the start of the session), so
 grepping the tree
 for a preference you can already see is wasted budget. What is invisible is
 every other session's copy, and a rule the user established on Discord applies

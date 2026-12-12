@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+
+	"github.com/linanwx/nagobot/ctxfiles"
 	"path/filepath"
 	"strings"
 )
@@ -17,6 +19,9 @@ type RuntimeContext struct {
 	SupportsAudio         bool
 	ImageReaderConfigured bool // true if an 'imagereader' agent is available
 	AudioReaderConfigured bool // true if an 'audioreader' agent is available
+	// ContextFiles is the session's bound context files and the model's
+	// current view of each (nil when the agent does not read its context).
+	ContextFiles *ctxfiles.Set
 }
 
 // WithRuntimeContext injects tool runtime metadata into context.
