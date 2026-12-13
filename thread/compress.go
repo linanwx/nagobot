@@ -232,6 +232,12 @@ func (m *Manager) tryAICompress(sessionKey string, tier3 bool) {
 	)
 }
 
+// CompressTier1 applies Tier 1 with the standard protection window. Used by
+// the compress-session command so the tail it keeps is Tier 1 processed.
+func CompressTier1(messages []provider.Message) (bool, []provider.Message) {
+	return compressTier1(messages, compressKeepAssistants)
+}
+
 // compressTier1 performs unified mechanical compression on all message types.
 // Results are always written to Compressed; Content is never modified.
 // Always recomputes from original Content (idempotent — same Content → same Compressed).

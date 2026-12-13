@@ -772,6 +772,8 @@ Idempotency is not prefix stability. `compressTier1` recomputes from `Content` a
   - **Progress turns use a stricter rule** (`isBareSilentDispatchTurn`): trimmed only when the model's whole response was ONE direct `dispatch({})` (no text, no other tool), turn-ended notices included. A turn_ended notice is not the end of the model's handling — answering it often means dispatching more subagents, whose progress wakes follow — so the rule reads what the model did, never the wake's kind or wording. The old rule exempted any wake whose content contained `event: turn_ended`, and from 699e731 (2026-11-23) the progress action hint itself carried that phrase, so no progress turn was trimmed at all — 25 silent snapshot turns in one day on one bot-a session.
 - Reasoning trim (>2h old reasoning content excluded at send-time)
 
+`compress-session` (the command the context-ops skill runs for Tier 2, Tier 3 and the near-full notice) applies Tier 1 to the session before keeping its tail, since that run rewrites history anyway.
+
 ### Tier 2 — AI-driven (idle ≥60 min, after Tier 1, tokens >50%)
 
 Wakes thread with `WakeCompression` source, loads `context-ops` skill to summarize.
