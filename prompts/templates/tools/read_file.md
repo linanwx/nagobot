@@ -1,7 +1,6 @@
 ---
 note: "read_file tool. The body is the tool description; `params` are the parameter descriptions by dotted path. Types, enums and required lists stay in code."
 params:
-  full: "Bound context files only (the ones a wake lists under context_files): true returns the whole file even when you already hold its current version or a change list would do. Omit otherwise."
   limit: "Maximum number of lines to return. Can be omitted (reads up to 2000 lines). Ignored when tail is set."
   offset: "Starting line number (1-based). Can be omitted to start from the beginning. Ignored when tail is set."
   path: "The path to the file to read."
