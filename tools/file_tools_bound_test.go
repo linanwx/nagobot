@@ -74,35 +74,18 @@ func TestReadBoundFileFullThenUnchangedThenDiff(t *testing.T) {
 	}
 }
 
-func TestReadBoundWindowIsNotAView(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "USER.md")
-	os.WriteFile(p, []byte("a\nb\nc\n"), 0o644)
-	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
-	_, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p, "tail": 1})
-	if f["view"] != "" {
-		t.Fatalf("a partial read recorded a view: %v", f)
-	}
-	if set.View(p) != "" {
-		t.Fatal("partial read advanced the ledger")
-	}
-}
-
-// A model that always fills offset and limit still reads a bound file whole.
-func TestBoundReadFromTheTopIgnoresLimit(t *testing.T) {
+// offset, limit and tail are ignored for a bound file: every read of it is
+// the whole file or a diff.
+func TestBoundReadIgnoresWindowArgs(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "USER.md")
 	os.WriteFile(p, []byte("a\nb\nc\nd\n"), 0o644)
 	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
-	out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p, "offset": 1, "limit": 2})
-	if f["view"] != "full" || f["next_offset"] != "" || !strings.Contains(out, "4\td") {
-		t.Fatalf("offset 1 with a small limit was not a whole read:\n%s", out)
+	out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p, "offset": 3, "limit": 1, "tail": 1})
+	if f["view"] != "full" || f["next_offset"] != "" || !strings.Contains(out, "1\ta") || !strings.Contains(out, "4\td") {
+		t.Fatalf("window args were applied to a bound file:\n%s", out)
 	}
 	if st := set.Stale(); len(st) != 0 {
 		t.Fatalf("file still listed after reading it: %+v", st)
-	}
-	_, f = runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p, "offset": 3, "limit": 1})
-	if f["view"] != "" {
-		t.Fatalf("a read from line 3 recorded a view: %v", f)
 	}
 }
 

@@ -115,7 +115,7 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 	// A bound file that is missing or empty is still a view: the read shows
 	// its content removed like any diff, and a deleted file says so in the
 	// header, rather than an error that leaves it listed as changed forever.
-	if f, ok := set.Lookup(resolvedPath); ok && wholeBoundRead(a) {
+	if f, ok := set.Lookup(resolvedPath); ok {
 		if content, has := ctxfiles.Content(f); !has {
 			_, statErr := os.Stat(path)
 			return t.readBound(set, f, a, content, os.IsNotExist(statErr))
@@ -146,21 +146,13 @@ func (t *ReadFileTool) run(ctx context.Context, args json.RawMessage) string {
 	case FileTypeBinary:
 		return toolError("read_file", fmt.Sprintf("binary file (%s), cannot read as text: %s", mimeType, resolvedPath))
 	default:
-		if f, ok := set.Lookup(resolvedPath); ok && wholeBoundRead(a) {
+		if f, ok := set.Lookup(resolvedPath); ok {
 			if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
 				return t.readBound(set, f, a, string(data), false)
 			}
 		}
 		return t.handleText(a, path, resolvedPath)
 	}
-}
-
-// wholeBoundRead reports whether a read of a bound file starts at its top.
-// Such a read returns the whole file (or a diff) whatever limit it names,
-// the same as a nagobot:// file: models that cannot omit a field send
-// offset 1 with some limit, and that read must count as having read it.
-func wholeBoundRead(a readFileArgs) bool {
-	return a.Offset <= 1 && a.Tail <= 0
 }
 
 // virtualPaths lists the nagobot:// files bound in set.
