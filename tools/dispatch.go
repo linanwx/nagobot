@@ -40,6 +40,9 @@ const (
 	// such a session from being treated as user-facing.
 	TargetSubagentFork DispatchTarget = "subagent_fork"
 	TargetSession      DispatchTarget = "session"
+	// TargetResume ends this turn and starts a new turn in this session with
+	// the body as its task (after compressing the context).
+	TargetResume DispatchTarget = "resume"
 )
 
 // DispatchSend is a single dispatch entry. Params is a free-form string
@@ -83,6 +86,7 @@ var acceptedFields = map[DispatchTarget]map[string]bool{
 	TargetSubagent:      {"agent": true, "task_id": true, "provider": true, "model": true, "executor": true, "cwd": true},
 	TargetSubagentFork:  {"agent": true, "task_id": true, "provider": true, "model": true, "executor": true, "cwd": true},
 	TargetSession:       {"session_key": true, "channel": true, "user_id": true},
+	TargetResume:        {},
 }
 
 // targetsAccepting formats the sorted targets whose params whitelist admits
@@ -286,6 +290,9 @@ type DispatchHost interface {
 	// SignalHalt ends the turn once the current tool batch completes. Only
 	// dispatch({}) uses it; every routing dispatch leaves the turn running.
 	SignalHalt()
+	// RequestResume ends the turn like SignalHalt and starts a new turn in
+	// this session with body as its task.
+	RequestResume(body string)
 }
 
 // DispatchTool is the asynchronous routing primitive between sessions.
@@ -439,6 +446,14 @@ func (t *DispatchTool) run(ctx context.Context, args json.RawMessage) string {
 		return buildDispatchErrorResult(errs)
 	}
 
+	// to=resume ends the turn, like dispatch({}); the next turn carries its body.
+	if a.Sends[0].To == TargetResume {
+		t.host.RequestResume(a.Sends[0].Body)
+		return toolResult("dispatch", map[string]any{
+			"outcome": "turn-ended-resume",
+		}, "Turn ended. A new turn will continue with the task: \""+BodyPreview(a.Sends[0].Body)+"\"")
+	}
+
 	// Execute. Partial failure possible: executed deliveries cannot be unrolled.
 	executed := make([]ExecutedItem, 0, len(a.Sends))
 	var execErrs []DispatchError
@@ -469,6 +484,10 @@ func (t *DispatchTool) validateAll(sends []DispatchSend) []DispatchError {
 	keysInBatch := map[string]int{}
 
 	for i, send := range sends {
+		if send.To == TargetResume && len(sends) > 1 {
+			errs = append(errs, DispatchError{Index: i, To: string(send.To), Detail: "to=resume must be the only send"})
+			continue
+		}
 		if detail := t.validateOne(send, currentSession); detail != "" {
 			errs = append(errs, DispatchError{Index: i, To: string(send.To), Detail: detail})
 			continue

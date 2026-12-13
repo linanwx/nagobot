@@ -527,6 +527,12 @@ func (t *Thread) RunOnce(ctx context.Context) {
 	if msg.OnComplete != nil {
 		msg.OnComplete(response)
 	}
+
+	// dispatch(to=resume) ended this turn: its task is the next turn.
+	if body := t.takeResume(); body != "" {
+		t.pending = append([]*WakeMessage{resumeWake(msg, body, obs.Traceparent(ctx))}, t.pending...)
+		logger.Info("resume wake queued", "threadID", t.id, "sessionKey", t.sessionKey)
+	}
 }
 
 // turnEnd snapshots the turn that just finished for the turn-end hook. The

@@ -1,7 +1,6 @@
 ---
-note: "Action when a turn interrupted by a restart is resumed. Rendered as ONE line: line breaks here are joined with spaces."
+note: "Action when a turn is resumed: after a restart interrupted it, or after the model compressed its context and called dispatch(to=resume). Rendered as ONE line: line breaks here are joined with spaces."
 ---
-The system restarted while your previous turn was in progress.
-The original request is included below.
-Continue processing where you left off.
-If you believe the request is no longer relevant, call dispatch({}) to skip silently.
+Your previous turn ended before it finished.
+The task to continue is below; continue it.
+If it is no longer relevant, call dispatch({}) to skip silently.

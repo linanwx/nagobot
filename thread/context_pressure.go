@@ -80,8 +80,8 @@ func RequestTokens(systemPromptTokens, toolDefsTokens int, messages []provider.M
 	return systemPromptTokens + EstimateMessagesTokens(ApplyCompressed(messages)) + toolDefsTokens
 }
 
-// TrimBudget is the last-resort context trim line for a window: the request
-// size above which trimMessageGroups halves the conversation.
+// TrimBudget is the last context line for a window: the request size at which
+// the model is asked to compress and resume.
 func TrimBudget(contextWindow, maxCompletion int) int {
 	return contextLoopBudget(contextWindow, maxCompletion)
 }

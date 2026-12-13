@@ -32,7 +32,9 @@ type Runner struct {
 	totalUsage         provider.Usage                                      // accumulated usage across all Chat calls
 	lastTurnUsage      provider.Usage                                      // usage from the most recent Chat call (not accumulated)
 	lastQuota          *provider.Quota                                     // last non-nil quota from provider response
-	contextBudget      int                                                 // contextWindow - maxCompletionTokens; 0 = no guard
+	contextBudget      int                                                 // request size at which onContextFull fires; 0 = never
+	onContextFull      func() []provider.Message                           // optional: messages appended once per turn when the request reaches contextBudget
+	contextFullSent    bool                                                // onContextFull already fired this turn
 	toolDefsTokens     int                                                 // cached token estimate for tool definitions
 	onStream           func(streamID, delta string)                        // optional: called with each streaming text delta; empty delta signals end of stream
 	onDelta            func(provider.StreamDelta)                          // optional: called with every raw stream delta (text, reasoning, tool-call) for rich sinks
@@ -92,6 +94,11 @@ func (r *Runner) OnIterationEnd(fn func() []provider.Message) { r.onIterationEnd
 // emitted via OnMessage, so it may call thread methods like SetSuppressSink
 // to gate sink delivery before the OnMessage handler decides whether to send.
 func (r *Runner) OnNoToolCalls(fn func(content string) []provider.Message) { r.onNoToolCalls = fn }
+
+// OnContextFull sets a callback fired before an LLM call whose request has
+// reached the context budget, at most once per Runner. The returned messages
+// are appended to the conversation.
+func (r *Runner) OnContextFull(fn func() []provider.Message) { r.onContextFull = fn }
 
 // ShouldHalt sets a callback checked after each tool-call iteration.
 // If it returns true, the loop exits immediately without calling the LLM again.
@@ -154,17 +161,16 @@ func (r *Runner) RunWithMessages(ctx context.Context, messages []provider.Messag
 			obs.Int("msg_count", len(messages)),
 		)
 
-		// Guard: truncate old tool pairs if messages exceed context budget.
-		if r.contextBudget > 0 {
-			// Spanned because this tokenizes the ENTIRE conversation on every
-			// iteration, before every call — it is pure CPU on the critical
-			// path and grows with session length, which is exactly the cost
-			// this instrumentation exists to make visible.
-			before := len(messages)
-			_, trimSpan := obs.Start(iterCtx, "ctx.trim", obs.Int("msg_count", before))
-			messages = r.trimLoopMessages(messages)
-			trimSpan.Set(obs.Int("dropped", before-len(messages)))
-			trimSpan.End()
+		// Near the context limit: ask the model to compress and resume.
+		if r.contextBudget > 0 && r.onContextFull != nil && !r.contextFullSent &&
+			EstimateMessagesTokens(messages)+r.toolDefsTokens >= r.contextBudget {
+			r.contextFullSent = true
+			for _, m := range r.onContextFull() {
+				messages = append(messages, m)
+				if r.onMessage != nil {
+					r.onMessage(m)
+				}
+			}
 		}
 
 		// Build request.
@@ -522,164 +528,9 @@ func (r *Runner) callLLM(ctx context.Context, chatReq *provider.Request) (*llmCa
 	return out, nil
 }
 
-// trimMessageGroups bounds the request to budget by halving the conversation:
-// at the first crossing it drops the oldest half, and keeps dropping further
-// half-budget chunks as the session grows. The drop amount is QUANTIZED to
-// multiples of budget/2 — the smallest multiple that brings the remainder
-// under budget. Quantization is what keeps the request head stable: a naive
-// "drop until remaining ≤ total/2" recomputes a moving target every call, so
-// tail growth advances the cut a little each turn, which rewrites the request
-// head and kills every provider's prefix cache. Measured 2026-07-12 (coffee channel,
-// gpt-5.6-terra): one Tier-2 turn made 4 calls of ~175K prompt tokens each at
-// ~0% cache hit (~44 credits) because the head moved before each call. With
-// quantized drops the head moves once per budget/2 (~93K on terra) of growth,
-// and each move frees another ~budget/2 of headroom.
-//
-// Boundaries: the leading system messages (the system prompt, which may be
-// split into a static and a dynamic part) are always kept; the cut lands on a
-// user-message boundary, so tool results are never orphaned from their calls
-// and the message after the system prompt is always a user message; the final
-// turn (last user message onward) is never prefix-cut. If the drop quota is
-// not reached by whole turns alone (one mega-agentic turn — the in-loop
-// guard's case), it falls back to dropping that turn's oldest
-// assistant+tool_call groups, keeping the turn's user message and the most
-// recent group. May still return over budget when nothing droppable remains —
-// that is logged, never silent. Ephemeral — never modifies the session file.
-// Shared by the turn-start trim and the in-loop guard.
-func trimMessageGroups(messages []provider.Message, toolDefsTokens, budget int) []provider.Message {
-	if budget <= 0 || len(messages) == 0 {
-		return messages
-	}
-	total := EstimateMessagesTokens(messages) + toolDefsTokens
-	if total <= budget {
-		return messages
-	}
-
-	// Drop quota: smallest multiple of budget/2 that brings total under
-	// budget. A step function of total — stable while the session grows
-	// within one half-budget band, which is what pins the cut in place.
-	half := max(budget/2, 1)
-	dropTarget := (total - budget + half - 1) / half * half
-
-	// head is the number of leading system messages, which are never dropped.
-	head := 0
-	for head < len(messages) && messages[head].Role == "system" {
-		head++
-	}
-	head = max(head, 1)
-
-	// Stage 1: drop whole turns from the head. Advance the cut user-boundary
-	// by user-boundary until the dropped prefix meets the quota, never cutting
-	// into the final turn (the current wake and its agentic tail).
-	lastUser := -1
-	for i := len(messages) - 1; i >= head; i-- {
-		if messages[i].Role == "user" {
-			lastUser = i
-			break
-		}
-	}
-	result := messages
-	dropped := 0
-	removedTurnMsgs := 0
-	if lastUser > head {
-		keepFrom := head
-		prefix := 0 // tokens in messages[head:i]
-		for i := head; i <= lastUser; i++ {
-			if messages[i].Role == "user" {
-				keepFrom = i
-				if prefix >= dropTarget {
-					break
-				}
-			}
-			prefix += EstimateMessageTokens(messages[i])
-		}
-		if keepFrom > head {
-			result = make([]provider.Message, 0, head+len(messages)-keepFrom)
-			result = append(result, messages[:head]...)
-			result = append(result, messages[keepFrom:]...)
-			removedTurnMsgs = keepFrom - head
-			before := total
-			total = EstimateMessagesTokens(result) + toolDefsTokens
-			dropped = before - total
-		}
-	}
-
-	// Stage 2 (rare): whole turns didn't meet the quota — the final turn alone
-	// blows the budget. Drop its oldest assistant+tool_call groups, keeping
-	// the most recent group. Same quantized quota, so the same stability.
-	removedGroupMsgs := 0
-	if dropped < dropTarget {
-		type group struct{ start, end int }
-		var groups []group
-		i := head
-		for i < len(result) {
-			m := result[i]
-			if m.Role == "assistant" && len(m.ToolCalls) > 0 {
-				tcIDs := make(map[string]bool, len(m.ToolCalls))
-				for _, tc := range m.ToolCalls {
-					tcIDs[tc.ID] = true
-				}
-				end := i + 1
-				for end < len(result) && result[end].Role == "tool" && tcIDs[result[end].ToolCallID] {
-					end++
-				}
-				groups = append(groups, group{i, end})
-				i = end
-				continue
-			}
-			i++
-		}
-		if len(groups) > 1 {
-			marked := append([]provider.Message(nil), result...)
-			for gi := 0; gi < len(groups)-1 && dropped < dropTarget; gi++ {
-				g := groups[gi]
-				for j := g.start; j < g.end; j++ {
-					n := EstimateMessageTokens(marked[j])
-					total -= n
-					dropped += n
-					marked[j].Role = "" // mark for removal
-					removedGroupMsgs++
-				}
-			}
-			if removedGroupMsgs > 0 {
-				compact := make([]provider.Message, 0, len(marked)-removedGroupMsgs)
-				for _, m := range marked {
-					if m.Role != "" {
-						compact = append(compact, m)
-					}
-				}
-				result = compact
-			}
-		}
-	}
-
-	if removedTurnMsgs+removedGroupMsgs == 0 {
-		logger.Warn("context budget guard: over budget but nothing droppable",
-			"tokens", total,
-			"budget", budget,
-		)
-		return messages
-	}
-
-	logger.Info("context budget guard: halved conversation",
-		"removedTurnMsgs", removedTurnMsgs,
-		"removedGroupMsgs", removedGroupMsgs,
-		"remainingTokens", total,
-		"budget", budget,
-		"dropTarget", dropTarget,
-	)
-	if total > budget {
-		logger.Warn("context budget guard: still over budget after trim",
-			"tokens", total,
-			"budget", budget,
-		)
-	}
-
-	return result
-}
-
-// contextLoopBudget is the shared token budget for in-context trimming — the
-// LAST-RESORT line, which must sit above both compression tiers (Tier 2 at 50%,
+// contextLoopBudget is the request size at which the model is asked to
+// compress and resume (Runner.OnContextFull) — the LAST line, which must sit
+// above both compression tiers (Tier 2 at 50%,
 // Tier 3 at 75% of the window by default; config caps Tier 3 at 85%) so compression always gets the first chance:
 //
 //	min(92% of the window, window − maxCompletion − 10K)
@@ -687,7 +538,7 @@ func trimMessageGroups(messages []provider.Message, toolDefsTokens, budget int) 
 // The 92% term leaves 8% proportional slack for token-estimate error (measured
 // ~6% overshoot); the absolute term guarantees request validity on providers
 // that send max_tokens, and only binds on small windows (< ~330K at the 16,384
-// default). The ordering trim > Tier 3 holds for windows ≥ ~176K; below that
+// default). The ordering line > Tier 3 holds for windows ≥ ~176K; below that
 // the output reservation dominates and the fix is lowering maxTokens, not
 // moving the tiers. Returns 0 when non-positive.
 func contextLoopBudget(contextWindow, maxCompletion int) int {
@@ -696,11 +547,6 @@ func contextLoopBudget(contextWindow, maxCompletion int) int {
 		return 0
 	}
 	return b
-}
-
-// trimLoopMessages bounds the in-loop context to the shared budget.
-func (r *Runner) trimLoopMessages(messages []provider.Message) []provider.Message {
-	return trimMessageGroups(messages, r.toolDefsTokens, r.contextBudget)
 }
 
 // logEstimationAccuracy logs the delta between our token estimation and the

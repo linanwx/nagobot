@@ -62,6 +62,7 @@ var (
 	promptCompressedWithID       = prompts.Declare("notices/compressed-with-id", prompts.OneLine(), prompts.WithVars("MESSAGE_ID"))
 	promptCompressed             = prompts.Declare("notices/compressed", prompts.OneLine())
 	promptBalanceSwitch          = prompts.Declare("notices/balance-switch", prompts.OneLine())
+	promptContextFull            = prompts.Declare("notices/context-full", prompts.OneLine())
 )
 
 // Headers of the per-session blocks injected into the system prompt: the

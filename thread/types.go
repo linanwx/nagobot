@@ -164,6 +164,7 @@ type Thread struct {
 	suppressSink          bool           // When true, RunOnce skips sink delivery (reset after each turn).
 	haltLoop              bool           // When true, Runner stops after current tool calls complete.
 	dispatchedThisTurn    bool           // Set when a dispatch send executed this turn; reset at turn start.
+	resumeBody            string         // Task handed to the next turn by dispatch(to=resume); taken at turn end.
 	currentSink           SinkSet        // Current turn's session destinations (set by run(), cleared on turn end).
 	currentCallerSink     SessionSink    // Current turn's reply-to-caller destination (set by run(), cleared on turn end). One place, never broadcast. Used by dispatch(to=caller:*).
 	currentCallerKey      string         // Caller session key for the current wake; empty for user/system wakes.

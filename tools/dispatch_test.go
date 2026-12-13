@@ -20,6 +20,7 @@ type mockDispatchHost struct {
 	agents        map[string]bool
 	sessions      map[string]bool
 	halted        bool
+	resumeBody    string
 	sentToCaller  string
 	subagentCalls []subagentCall
 	forkCalls     []subagentCall
@@ -102,6 +103,10 @@ func (m *mockDispatchHost) WakeSession(_ context.Context, sessionKey, body strin
 	return nil
 }
 func (m *mockDispatchHost) SignalHalt() { m.halted = true }
+func (m *mockDispatchHost) RequestResume(body string) {
+	m.halted = true
+	m.resumeBody = body
+}
 
 // runDispatch is a test helper that invokes the tool and returns the parsed
 // outcome field plus the full result string for assertions.
@@ -1046,4 +1051,26 @@ func TestToolSchemaAgreesWithTheValidator(t *testing.T) {
 		t.Errorf("enum must be sorted for deterministic tool serialization (prompt caching): %v", enum)
 	}
 	t.Logf("targets: %v", enum)
+}
+
+func TestDispatchResumeEndsTurnWithTask(t *testing.T) {
+	host := &mockDispatchHost{currentKey: "telegram:alice", callerKind: msg.CallerKindUser}
+	outcome, _ := runDispatch(t, host, `{"sends":[{"to":"resume","body":"finish the report"}]}`)
+	if outcome != "turn-ended-resume" {
+		t.Fatalf("outcome = %q, want turn-ended-resume", outcome)
+	}
+	if !host.halted || host.resumeBody != "finish the report" {
+		t.Fatalf("halted=%v resumeBody=%q", host.halted, host.resumeBody)
+	}
+}
+
+func TestDispatchResumeMustBeTheOnlySend(t *testing.T) {
+	host := &mockDispatchHost{currentKey: "telegram:alice", callerKind: msg.CallerKindUser}
+	outcome, _ := runDispatch(t, host, `{"sends":[{"to":"resume","body":"x"},{"to":"subagent","body":"y","params":{"task_id":"a"}}]}`)
+	if outcome != "validation-error" {
+		t.Fatalf("outcome = %q, want validation-error", outcome)
+	}
+	if host.halted || len(host.subagentCalls) != 0 {
+		t.Fatal("nothing may run when resume is batched with another send")
+	}
 }
