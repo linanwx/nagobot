@@ -122,7 +122,7 @@ func makeSkillContent(skillName string) string {
 }
 
 func TestCompressTier1_SkillExpired(t *testing.T) {
-	// Single skill load older than 1 hour → should be compressed with reload hint.
+	// Skill load outside the protection window → compressed with reload hint.
 	messages := []provider.Message{
 		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "use_skill", Arguments: `{"name":"fallout"}`}}}},
 		{Role: "tool", Name: "use_skill", ToolCallID: "c1", Content: makeSkillContent("fallout"), Timestamp: time.Now().Add(-2 * time.Hour)},
