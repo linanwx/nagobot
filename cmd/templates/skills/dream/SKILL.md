@@ -49,7 +49,7 @@ This is a BACKGROUND task. You will NOT message the user.
    - **Update** an item when the day changed its time, its status, or what it needs.
    - **Close** an item by deleting its line when the conversation shows its outcome or its date is more than a day past. Mention the closure in tonight's `dream.md`.
    - **Source rule**: a commitment is a personal fact. Add or change one only from the user's own words, or a document or screenshot they sent — never from an assistant reply or an old note.
-   - One line per item, at most 12, nearest first:
+   - One line per item, at most 200 characters, at most 12 items, nearest first:
 
      ```
      ## Open commitments
