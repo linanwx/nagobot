@@ -174,3 +174,28 @@ func TestWakeSourcesBlockCarriesEveryAction(t *testing.T) {
 	}
 }
 
+// An external executor reads real files itself: their text stays out of the
+// first prompt and their paths are listed, while virtual files are inlined.
+func TestExternalPromptListsRealFilesInsteadOfInlining(t *testing.T) {
+	ws, newThread := contextFixture(t)
+	th := newThread("friend", "discord:alice:threads:job")
+	rootDir := th.mgr.SessionDir("discord:alice")
+	os.MkdirAll(rootDir, 0o755)
+	userMD := filepath.Join(rootDir, "USER.md")
+	os.WriteFile(userMD, []byte("- prefers short replies\n"), 0o644)
+
+	instr := th.externalInstructions()
+	if strings.Contains(instr, "prefers short replies") || strings.Contains(instr, "something happened") {
+		t.Fatalf("real file text inlined:\n%s", instr)
+	}
+	if !strings.Contains(instr, "You talk like a friend. Workspace: "+ws) {
+		t.Fatalf("agent template missing:\n%s", instr)
+	}
+
+	list := th.externalReadingList("discord:alice", rootDir)
+	for _, want := range []string{userMD, filepath.Join(ws, "system", "world_knowledge.md")} {
+		if strings.Count(list, want) != 1 {
+			t.Errorf("reading list should name %s once:\n%s", want, list)
+		}
+	}
+}
