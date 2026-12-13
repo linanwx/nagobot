@@ -271,19 +271,24 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 				newCompressed = computeWakeCompressed(m)
 			}
 		case "assistant":
-			// Mark reasoning for send-time exclusion (original data preserved).
-			// Uses its own flag (ReasoningTrimmed) instead of Compressed, so skip
-			// the newCompressed check below to avoid accidentally clearing Compressed.
-			if !m.ReasoningTrimmed &&
-				(m.ReasoningContent != "" || len(m.ReasoningDetails) > 0) {
-				m.ReasoningTrimmed = true
-				modified = true
-			}
+			// Reasoning is handled below; skip the newCompressed check so
+			// Compressed is not accidentally cleared.
 			continue
 		}
 
 		if newCompressed != m.Compressed {
 			m.Compressed = newCompressed
+			modified = true
+		}
+	}
+
+	// Mark all reasoning for send-time exclusion (original data preserved),
+	// the protection window included.
+	for i := range result {
+		m := &result[i]
+		if m.Role == "assistant" && !m.ReasoningTrimmed &&
+			(m.ReasoningContent != "" || len(m.ReasoningDetails) > 0) {
+			m.ReasoningTrimmed = true
 			modified = true
 		}
 	}

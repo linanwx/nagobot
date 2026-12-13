@@ -675,10 +675,9 @@ func toDSMessages(messages []Message, visionCapable bool) []dsMessage {
 	//   - VALUE may be any string — DeepSeek accepts both "" and real text.
 	//
 	// Policy: pass m.ReasoningContent through as-is. Tier-1 trim (via
-	// ApplyCompressedMessage) clears the field to "" outside the protection
-	// window (the last 3 assistant messages), which keep their real
-	// reasoning, preserving multi-step coherence across tool-call rounds
-	// per V4 docs.
+	// ApplyCompressedMessage) clears the field to "" on every message it has
+	// run over; messages written since keep their real reasoning, preserving
+	// multi-step coherence across tool-call rounds per V4 docs.
 	out := make([]dsMessage, 0, len(messages))
 	for _, m := range messages {
 		dm := dsMessage{

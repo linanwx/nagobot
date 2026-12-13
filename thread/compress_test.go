@@ -308,7 +308,7 @@ func TestCompressTier1_ReasoningTrimmed(t *testing.T) {
 }
 
 func TestCompressTier1_RecentReasoningTrimmed(t *testing.T) {
-	// Age no longer matters: recent reasoning outside the protection window is trimmed.
+	// Age no longer matters: recent reasoning is trimmed.
 	messages := []provider.Message{
 		{Role: "assistant", Content: "answer", ReasoningContent: "thinking...", Timestamp: time.Now()},
 		{Role: "user", Content: "next"},
@@ -321,13 +321,12 @@ func TestCompressTier1_RecentReasoningTrimmed(t *testing.T) {
 
 	_, result := compressTier1(messages, 3)
 	if !result[0].ReasoningTrimmed {
-		t.Error("reasoning outside the protection window should be trimmed regardless of age")
+		t.Error("reasoning should be trimmed regardless of age")
 	}
 }
 
-func TestCompressTier1_ReasoningProtectedByBoundary(t *testing.T) {
-	// Assistant within protectFrom (last 3 assistant turns) should NOT be marked
-	// even if old.
+func TestCompressTier1_ReasoningTrimmedInsideProtectionWindow(t *testing.T) {
+	// Reasoning is trimmed everywhere, the last 3 assistant turns included.
 	messages := []provider.Message{
 		{Role: "user", Content: "q1"},
 		{Role: "assistant", Content: "a1", ReasoningContent: "r1", Timestamp: time.Now().Add(-5 * time.Hour)},
@@ -340,8 +339,8 @@ func TestCompressTier1_ReasoningProtectedByBoundary(t *testing.T) {
 	_, result := compressTier1(messages, 3)
 	// All 3 assistants are within protectFrom (only 3 assistant turns total).
 	for i, m := range result {
-		if m.Role == "assistant" && m.ReasoningTrimmed {
-			t.Errorf("message %d: protected assistant should not be trimmed", i)
+		if m.Role == "assistant" && !m.ReasoningTrimmed {
+			t.Errorf("message %d: reasoning inside the protection window should be trimmed", i)
 		}
 	}
 }
