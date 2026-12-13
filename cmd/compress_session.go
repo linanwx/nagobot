@@ -12,6 +12,7 @@ import (
 	"github.com/linanwx/nagobot/monitor"
 	"github.com/linanwx/nagobot/provider"
 	"github.com/linanwx/nagobot/session"
+	"github.com/linanwx/nagobot/thread"
 	"github.com/linanwx/nagobot/tools"
 	"github.com/spf13/cobra"
 )
@@ -56,6 +57,7 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 	var content string // summary text, set in compress path
 	origMessages := make([]provider.Message, origCount)
 	copy(origMessages, orig.Messages)
+	_, orig.Messages = thread.CompressTier1(orig.Messages)
 
 	// 2. Backup original.
 	origData, err := os.ReadFile(sessionFile)

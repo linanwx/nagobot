@@ -674,10 +674,10 @@ func toDSMessages(messages []Message, visionCapable bool) []dsMessage {
 	//     (else API returns 400: "must be passed back to the API").
 	//   - VALUE may be any string — DeepSeek accepts both "" and real text.
 	//
-	// Policy: pass m.ReasoningContent through as-is. Tier-1 trim (>2h via
-	// ApplyCompressedMessage) clears the field to "" for stale messages —
-	// fresh messages retain their real reasoning, preserving multi-step
-	// coherence across tool-call rounds per V4 docs.
+	// Policy: pass m.ReasoningContent through as-is. Tier-1 trim (via
+	// ApplyCompressedMessage) clears the field to "" on every message it has
+	// run over; messages written since keep their real reasoning, preserving
+	// multi-step coherence across tool-call rounds per V4 docs.
 	out := make([]dsMessage, 0, len(messages))
 	for _, m := range messages {
 		dm := dsMessage{

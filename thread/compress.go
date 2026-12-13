@@ -20,7 +20,11 @@ const (
 	softTrimHeadRunes      = 1500 // runes kept from start of result
 	softTrimTailRunes      = 1500 // runes kept from end of result
 
-	compressExpireAge = 2 * time.Hour // unified age threshold for tier-1 compression
+	// toolCompressMinBytes: tool results shorter than this are never compressed.
+	// The header-only stub is ~120-130 bytes, and an empty result (no grep
+	// matches, empty or missing file, no search results) is ~150-350 bytes,
+	// so compressing one would make it longer and lose the "nothing found".
+	toolCompressMinBytes = 400
 )
 
 // runeHead returns the first n runes of s. If s has fewer than n runes, returns s unchanged.
@@ -65,18 +69,12 @@ func (m *Manager) runCompressionScan() {
 		return
 	}
 
-	type candidate struct {
-		key  string
-		idle time.Duration
-	}
-
 	m.mu.Lock()
-	var candidates []candidate
+	var candidates []string
 	now := time.Now()
 	for key, t := range m.threads {
-		idle := now.Sub(t.lastActiveAt)
-		if t.state == threadIdle && idle >= tier1IdleMin {
-			candidates = append(candidates, candidate{key: key, idle: idle})
+		if t.state == threadIdle && now.Sub(t.lastActiveAt) >= tier1IdleMin {
+			candidates = append(candidates, key)
 		}
 	}
 	m.mu.Unlock()
@@ -85,17 +83,15 @@ func (m *Manager) runCompressionScan() {
 		return
 	}
 
-	for _, c := range candidates {
+	for _, key := range candidates {
 		// Tier 1 runs first (mechanical, idempotent, cheap).
-		m.tryTier1Compress(c.key)
+		m.tryTier1Compress(key)
 		// Tier-lossy runs next for agents that opt into slide_window — hard-deletes
 		// old history to keep simple writing models off Tier 2/3. (stateless is
 		// handled at turn-start, not here.)
-		m.tryTierLossyCompress(c.key)
-		// Tier 2 runs additionally when idle long enough and tokens exceed threshold.
-		if c.idle >= tier2IdleMin {
-			m.tryTier2Compress(c.key)
-		}
+		m.tryTierLossyCompress(key)
+		// Tier 2 runs additionally when tokens exceed threshold.
+		m.tryTier2Compress(key)
 	}
 }
 
@@ -130,7 +126,7 @@ func (m *Manager) tryTier1Compress(sessionKey string) {
 }
 
 // tryTier2Compress wakes an idle session to run AI-driven compression once it
-// exceeds the Tier 2 token threshold. Scan-driven (idle ≥ tier2IdleMin).
+// exceeds the Tier 2 token threshold. Scan-driven (idle ≥ tier1IdleMin).
 func (m *Manager) tryTier2Compress(sessionKey string) { m.tryAICompress(sessionKey, false) }
 
 // tryTier3Compress wakes a session to run AI-driven compression once it exceeds
@@ -232,6 +228,12 @@ func (m *Manager) tryAICompress(sessionKey string, tier3 bool) {
 	)
 }
 
+// CompressTier1 applies Tier 1 with the standard protection window. Used by
+// the compress-session command so the tail it keeps is Tier 1 processed.
+func CompressTier1(messages []provider.Message) (bool, []provider.Message) {
+	return compressTier1(messages, compressKeepAssistants)
+}
+
 // compressTier1 performs unified mechanical compression on all message types.
 // Results are always written to Compressed; Content is never modified.
 // Always recomputes from original Content (idempotent — same Content → same Compressed).
@@ -275,20 +277,24 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 				newCompressed = computeWakeCompressed(m)
 			}
 		case "assistant":
-			// Mark old reasoning for send-time exclusion (original data preserved).
-			// Uses its own flag (ReasoningTrimmed) instead of Compressed, so skip
-			// the newCompressed check below to avoid accidentally clearing Compressed.
-			if !m.ReasoningTrimmed &&
-				(m.ReasoningContent != "" || len(m.ReasoningDetails) > 0) &&
-				!m.Timestamp.IsZero() && time.Since(m.Timestamp) > compressExpireAge {
-				m.ReasoningTrimmed = true
-				modified = true
-			}
+			// Reasoning is handled below; skip the newCompressed check so
+			// Compressed is not accidentally cleared.
 			continue
 		}
 
 		if newCompressed != m.Compressed {
 			m.Compressed = newCompressed
+			modified = true
+		}
+	}
+
+	// Mark all reasoning for send-time exclusion (original data preserved),
+	// the protection window included.
+	for i := range result {
+		m := &result[i]
+		if m.Role == "assistant" && !m.ReasoningTrimmed &&
+			(m.ReasoningContent != "" || len(m.ReasoningDetails) > 0) {
+			m.ReasoningTrimmed = true
 			modified = true
 		}
 	}
@@ -429,11 +435,6 @@ func isHeartbeatSkipTurn(turnMessages []provider.Message) bool {
 
 // computeToolCompressed returns the Compressed value for a tool message.
 // Returns "" if no compression is needed.
-//
-// Skill results are trimmed purely on age (2h threshold), NOT on
-// "same skill loaded again later". The latter caused deep prefix-cache
-// drift: a fresh skill call would retroactively compress an arbitrarily
-// old copy, invalidating every prefix hash after that position.
 func computeToolCompressed(m *provider.Message) string {
 	// A bound context file the model holds is exempt: rewritten, it would
 	// still look like a complete read while the model holds only part of it.
@@ -441,23 +442,21 @@ func computeToolCompressed(m *provider.Message) string {
 	if ctxfiles.IsViewResult(m.Content) {
 		return ""
 	}
+	if len(m.Content) < toolCompressMinBytes {
+		return ""
+	}
 	if m.Name == "use_skill" {
 		skillName := extractSkillName(m.Content)
 		if skillName == "" {
 			return ""
 		}
-		// Expired: older than compressExpireAge → header-only, with reload hint.
-		if !m.Timestamp.IsZero() && time.Since(m.Timestamp) > compressExpireAge {
-			return marshalCompressed(compressedHeader{
-				Compressed: "use_skill", Skill: skillName,
-				Original: len(m.Content), Outdated: true,
-			}, "[compressed — call use_skill to reload if needed]")
-		}
-		return ""
+		return marshalCompressed(compressedHeader{
+			Compressed: "use_skill", Skill: skillName,
+			Original: len(m.Content), Outdated: true,
+		}, "[compressed — call use_skill to reload if needed]")
 	}
-	// Expired: stale tool results → header-only after compressExpireAge.
 	// read_file content may be outdated; web results are certainly stale.
-	if expiredToolHeaderOnly[m.Name] && !m.Timestamp.IsZero() && time.Since(m.Timestamp) > compressExpireAge {
+	if expiredToolHeaderOnly[m.Name] {
 		return marshalCompressed(compressedHeader{
 			Compressed: m.Name, Original: len(m.Content), Outdated: true,
 		}, "[compressed — call "+m.Name+" again to get fresh content if needed]")
@@ -469,8 +468,8 @@ func computeToolCompressed(m *provider.Message) string {
 }
 
 // expiredToolHeaderOnly lists tools whose results should be compressed to
-// header-only after compressExpireAge (2h). These tools return content that
-// becomes stale over time (file may change, web results outdated).
+// header-only. These tools return content that becomes stale over time (file
+// may change, web results outdated).
 var expiredToolHeaderOnly = map[string]bool{
 	"read_file":  true,
 	"web_fetch":  true,
