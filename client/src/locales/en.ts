@@ -92,6 +92,7 @@ export const en = {
     openSessionList: "Open session list",
     sessionMenu: "Session menu",
     rawSessionData: "Raw session data",
+    includePreCompression: "Include pre-compression content",
     systemPrompt: "System prompt",
     systemPromptLive:
       "Rebuilt now from live thread state — close to, but not a recording of, what any past turn sent.",
