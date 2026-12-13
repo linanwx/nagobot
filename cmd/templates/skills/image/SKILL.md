@@ -1,10 +1,10 @@
 ---
 name: image
-description: Generate or edit images via OpenAI GPT Image 2.6 (text-to-image or reference-based editing/composing). Best for photorealistic/creative imagery, posters, and multilingual/CJK text art; not for charts or interactive visuals (use `create-html`). Saves to disk only — always deliver via `send-image`.
+description: Generate or edit images via GPT Image 2.6 (text-to-image or reference-based editing/composing). Best for photorealistic/creative imagery, posters, and multilingual/CJK text art; not for charts or interactive visuals (use `create-html`). Saves to disk only — always deliver via `send-image`.
 ---
 # Image (generate / edit)
 
-Both workflows call OpenAI GPT Image 2.6 via the `nagobot` CLI, save the result under `{{WORKSPACE}}/media/`, and print the saved path. They never deliver — always hand the path off to the `send-image` skill afterwards (it owns channel-specific syntax and fallback behavior).
+Both workflows call GPT Image 2.6 (through OpenRouter by default) via the `nagobot` CLI, save the result under `{{WORKSPACE}}/media/`, and print the saved path. They never deliver — always hand the path off to the `send-image` skill afterwards (it owns channel-specific syntax and fallback behavior).
 
 ## Pick the right reference file
 
@@ -21,7 +21,7 @@ The split is purely on input modality. If you have at least one reference image 
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--provider` | `openai` | `openai` (direct API). The only supported provider. |
+| `--provider` | `openrouter` | `openrouter` (OpenRouter Images API) or `openai` (direct API). Use `openai` only for `--mask` edits. |
 | `--model` | `gpt-image-2.6-flare` | Speed tier, right for almost everything. `gpt-image-2.6-sunburst` is the precision tier (about 2x slower, same token price): use it for dense text, fine detail, or an edit that must preserve the original closely. |
 | `--size` | `auto` | `auto` / `1024x1024` / `1536x1024` (landscape) / `1024x1536` (portrait); larger sizes like `2048x2048` and `3840x2160` also work. **Always pass explicit `--size` and `--quality`** (`auto` tends to default to expensive high-res/high-quality output). |
 | `--quality` | `auto` | `low` / `medium` / `high`. Default to `medium` unless the user asks for draft or premium. |
@@ -32,7 +32,7 @@ The split is purely on input modality. If you have at least one reference image 
 
 ## Cost & latency
 
-- **Provider**: `openai` (direct API, only supported provider; requires reachability to `api.openai.com`). Honors `--format` / `--compression`.
+- **Provider**: `openrouter` by default (needs the OpenRouter key). `openai` needs the OpenAI key and reachability to `api.openai.com`. Both honor `--format` / `--compression`.
 - **Pricing**: token-based on input (text + ~200–500 tokens per reference image) + output image ($30/1M output tokens for both tiers: low 1024×1024 ≈ $0.025, medium 1024×1024 ≈ $0.045, low 3840×2160 ≈ $0.05).
 - **Latency**: flare takes ~5s for low/medium 1024×1024 and ~11s for 3840×2160; sunburst and high quality take ~2x longer. Do not pre-emptively retry.
 - `--n` (generate) and multi-variation grids (edit) multiply cost — use only when the user wants choices.
