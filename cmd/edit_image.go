@@ -39,16 +39,16 @@ var (
 
 var editImageCmd = &cobra.Command{
 	Use:     "edit-image --image <path> [--image <path>...] --prompt <text> [flags]",
-	Short:   "Edit / compose with reference images via GPT Image and save the result",
+	Short:   "Edit / compose with reference images (GPT Image via OpenRouter or OpenAI) and save the result",
 	GroupID: "internal",
 	RunE:    runEditImage,
 }
 
 func init() {
 	editImageCmd.Flags().StringArrayVar(&editImageImages, "image", nil, "Reference image path. Repeat for multiple references (image[] in the API).")
-	editImageCmd.Flags().StringVar(&editImageMask, "mask", "", "Optional PNG mask. Transparent regions are the editable area. Applies to the first --image.")
+	editImageCmd.Flags().StringVar(&editImageMask, "mask", "", "Optional PNG mask. Transparent regions are the editable area. Applies to the first --image. --provider openai only.")
 	editImageCmd.Flags().StringVarP(&editImagePrompt, "prompt", "p", "", "Edit instruction (required). Refer to inputs as 'image 1', 'image 2', etc.")
-	editImageCmd.Flags().StringVar(&editImageProvider, "provider", "openai", "openai (direct API)")
+	editImageCmd.Flags().StringVar(&editImageProvider, "provider", "openrouter", "openrouter | openai (direct API)")
 	editImageCmd.Flags().StringVar(&editImageModel, "model", defaultImageModel, "Image model name as understood by the chosen provider")
 	editImageCmd.Flags().StringVar(&editImageSize, "size", "auto", "auto | 1024x1024 | 1536x1024 | 1024x1536")
 	editImageCmd.Flags().StringVar(&editImageQuality, "quality", "auto", "auto | low | medium | high")
@@ -133,10 +133,12 @@ func runEditImage(_ *cobra.Command, _ []string) error {
 	provider := strings.ToLower(strings.TrimSpace(editImageProvider))
 	var result editResult
 	switch provider {
+	case "openrouter":
+		result, err = editViaOpenRouter(cfg, p)
 	case "openai":
 		result, err = editViaOpenAI(cfg, p)
 	default:
-		return fmt.Errorf("--provider must be openai (got %q)", editImageProvider)
+		return fmt.Errorf("--provider must be openrouter or openai (got %q)", editImageProvider)
 	}
 	if err != nil {
 		return err
