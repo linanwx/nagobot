@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/linanwx/nagobot/config"
+	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/extagent"
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/prompts"
@@ -81,6 +82,12 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 		return "", provider.Usage{}, fmt.Errorf("executor cwd: %w", err)
 	}
 	rootDir := t.mgr.SessionDir(root)
+	// The first prompt names the workspace's context files by path (GLOBAL.md,
+	// world/people knowledge, skills), so the agent must be able to read there.
+	readRoots := []string{rootDir, sessionDir}
+	if ws := t.cfg().Workspace; ws != "" {
+		readRoots = append(readRoots, ws)
+	}
 
 	model := meta.ExecutorModel
 	if model == "" {
@@ -98,7 +105,7 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 				Cwd:             cwd,
 				ResumeSessionID: meta.ExecutorSessionID,
 				Model:           model,
-				ReadRoots:       []string{rootDir, sessionDir},
+				ReadRoots:       readRoots,
 				WriteRoots:      []string{cwd},
 			})
 		case config.DriverAgyCLI:
@@ -120,7 +127,7 @@ func (t *Thread) runExternal(ctx context.Context, meta session.Meta, userMessage
 				Cwd:             cwd,
 				ResumeSessionID: meta.ExecutorSessionID,
 				Model:           model,
-				ReadRoots:       []string{rootDir},
+				ReadRoots:       readRoots,
 			})
 		case config.DriverCodexApp:
 			return extagent.DialCodex(dctx, extagent.CodexOptions{
@@ -364,16 +371,29 @@ func (t *Thread) deliverExternalReply(ctx context.Context, sink SinkSet, reply s
 	}
 }
 
-// externalReadingList lists the root session's memory files that exist, one
-// per line, plus how to read the parent conversation for a fork.
+// externalReadingList lists the files the agent reads itself instead of
+// receiving their text: the agent's bound real files (the person's memory,
+// GLOBAL.md, world/people knowledge) that exist, plus the root session's
+// USER.md, file-track.md and memory/ directory, one per line.
 func (t *Thread) externalReadingList(rootKey, rootDir string) string {
 	var lines []string
-	for _, name := range []string{"USER.md", "file-track.md"} {
-		p := filepath.Join(rootDir, name)
+	seen := map[string]bool{}
+	add := func(p string) {
+		if seen[p] {
+			return
+		}
 		if _, err := os.Stat(p); err == nil {
+			seen[p] = true
 			lines = append(lines, "- "+p)
 		}
 	}
+	for _, f := range t.boundContextFiles() {
+		if !ctxfiles.IsVirtual(f.Path) {
+			add(f.Path)
+		}
+	}
+	add(filepath.Join(rootDir, "USER.md"))
+	add(filepath.Join(rootDir, "file-track.md"))
 	if fi, err := os.Stat(filepath.Join(rootDir, "memory")); err == nil && fi.IsDir() {
 		lines = append(lines, "- "+filepath.Join(rootDir, "memory")+"/ (dated summaries of past conversations; grep it when the task touches the past)")
 	}
@@ -911,16 +931,33 @@ func (t *Thread) externalSkillDirs() string {
 	return strings.Join(dirs, " or ")
 }
 
-// externalInstructions is the system prompt nagobot would give this agent
-// natively (template, global sections, the person's memory), sent once in the
-// first prompt of a new agent session. It names nagobot tools the external
-// agent does not have; the preamble tells it to use its own equivalents.
+// externalInstructions is what nagobot would give this agent natively, sent
+// once in the first prompt of a new agent session: the virtual context files
+// (template, core sections, calendar, sessions, memory index) as text. Real
+// files are not inlined; externalReadingList names them for the agent to read.
+// It names nagobot tools the external agent does not have; the preamble tells
+// it to use its own equivalents.
 func (t *Thread) externalInstructions() string {
 	t.mu.Lock()
-	hasAgent := t.Agent != nil
+	a := t.Agent
 	t.mu.Unlock()
-	if !hasAgent {
+	if a == nil {
 		return "(none)"
 	}
-	return t.buildSystemPrompt()
+	var blocks []string
+	for _, f := range t.boundContextFiles() {
+		switch f.Path {
+		case vfGuide:
+			// Wake-source handling is for a native turn; external agents never
+			// got it.
+			blocks = append(blocks, a.CoreBlock())
+		case vfSession:
+			// The preamble states the session's facts.
+		default:
+			if f.Gen != nil {
+				blocks = append(blocks, f.Gen())
+			}
+		}
+	}
+	return joinBlocks(blocks...)
 }
