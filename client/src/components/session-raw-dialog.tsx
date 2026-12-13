@@ -25,6 +25,11 @@ import { cn } from "@/lib/utils";
 // per message with a role-colored edge, every persisted field surfaced —
 // frontmatter as a key/value grid, reasoning and tool calls collapsible,
 // compressed messages toggling between what the bot sees and the original.
+//
+// The default view is what the session sends to the model: thread.ApplyCompressed
+// over the (already sanitized) file. Entries marked heartbeat_trim are dropped,
+// `compressed` replaces content, and trimmed reasoning is not shown. The
+// "include pre-compression content" box shows the whole file in original form.
 
 const roleEdge: Record<string, string> = {
   user: "border-s-sky-400",
@@ -245,11 +250,24 @@ function FieldGrid({
   );
 }
 
-function MessageCard({ msg, index }: { msg: ApiMessage; index: number }) {
-  // Compressed messages default to the compressed text — what the bot
-  // actually sees in context — with a toggle back to the original.
-  const [showOriginal, setShowOriginal] = useState(false);
+// Mirrors thread.ApplyCompressed: these entries are not sent to the model.
+function sentToModel(m: ApiMessage): boolean {
+  return !m.heartbeat_trim;
+}
+
+function MessageCard({
+  msg,
+  index,
+  original,
+}: {
+  msg: ApiMessage;
+  index: number;
+  original: boolean;
+}) {
+  // Starts from the dialog-wide choice; the chip flips one card.
+  const [showOriginal, setShowOriginal] = useState(original);
   const role = msg.role || "system";
+  const showReasoning = showOriginal || !msg.reasoning_trimmed;
   const displayText = msg.compressed && !showOriginal
     ? msg.compressed
     : (msg.content ?? "");
@@ -333,7 +351,7 @@ function MessageCard({ msg, index }: { msg: ApiMessage; index: number }) {
         </div>
       )}
 
-      {msg.reasoning_content && (
+      {showReasoning && msg.reasoning_content && (
         <RawSection
           summary={
             <>
@@ -352,7 +370,7 @@ function MessageCard({ msg, index }: { msg: ApiMessage; index: number }) {
         </RawSection>
       )}
 
-      {msg.reasoning_details != null && (
+      {showReasoning && msg.reasoning_details != null && (
         <RawSection summary="Reasoning details">
           <RawText text={JSON.stringify(msg.reasoning_details, null, 2)} />
         </RawSection>
@@ -405,6 +423,7 @@ export function SessionRawDialog({
   const { t } = useTranslation();
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [includeOriginal, setIncludeOriginal] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -425,9 +444,16 @@ export function SessionRawDialog({
 
   const totalTokens =
     detail?.messages.reduce(
-      (sum, m) => sum + (m.compressed_tokens ?? m.tokens ?? 0),
+      (sum, m) =>
+        sentToModel(m) ? sum + (m.compressed_tokens ?? m.tokens ?? 0) : sum,
       0,
     ) ?? 0;
+
+  // Keep each entry's position in the file, so #n means the same line in
+  // both views.
+  const shown = (detail?.messages ?? [])
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => includeOriginal || sentToModel(m));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -437,8 +463,16 @@ export function SessionRawDialog({
           <DialogDescription className="font-mono text-xs">
             {sessionKey} · session.jsonl
             {detail &&
-              ` · ${detail.messages.length} messages · ~${fmtTok(totalTokens)} tok in context`}
+              ` · ${shown.length}/${detail.messages.length} messages · ~${fmtTok(totalTokens)} tok in context`}
           </DialogDescription>
+          <label className="flex w-fit cursor-pointer items-center gap-1.5 text-xs select-none">
+            <input
+              type="checkbox"
+              checked={includeOriginal}
+              onChange={(e) => setIncludeOriginal(e.target.checked)}
+            />
+            {t("chat.includePreCompression")}
+          </label>
         </DialogHeader>
         {error ? (
           <div className="text-destructive flex items-center gap-3 text-sm">
@@ -451,8 +485,15 @@ export function SessionRawDialog({
           <p className="text-muted-foreground text-sm">{t("common.loading")}</p>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pe-1">
-            {detail.messages.map((m, i) => (
-              <MessageCard key={m.id || i} msg={m} index={i} />
+            {shown.map(({ m, i }) => (
+              <MessageCard
+                // The view is part of the key so per-card toggles reset
+                // when the box changes.
+                key={`${m.id || i}-${includeOriginal}`}
+                msg={m}
+                index={i}
+                original={includeOriginal}
+              />
             ))}
           </div>
         )}

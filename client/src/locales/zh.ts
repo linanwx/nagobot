@@ -90,6 +90,7 @@ export const zh = {
     openSessionList: "打开会话列表",
     sessionMenu: "会话菜单",
     rawSessionData: "会话原始数据",
+    includePreCompression: "包括压缩前内容",
     systemPrompt: "系统提示词",
     systemPromptLive:
       "基于线程当前状态实时重建 —— 与历史某一轮实际发送的内容接近，但并非其录像。",
