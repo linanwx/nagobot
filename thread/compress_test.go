@@ -121,36 +121,6 @@ func makeSkillContent(skillName string) string {
 	return "---\nskill: " + skillName + "\ndir: /workspace/skills/" + skillName + "\n---\n\n# " + skillName + " instructions\n\nSome skill content here."
 }
 
-func TestCompressTier1_SkillRecentStaysFull(t *testing.T) {
-	// Same skill loaded twice within 2h — BOTH copies should stay full.
-	// (The old "outdated on re-load" rule was removed because it caused
-	// deep prefix-cache drift when a fresh call retroactively compressed
-	// an older copy.)
-	messages := []provider.Message{
-		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "use_skill", Arguments: `{"name":"research"}`}}}},
-		{Role: "tool", Name: "use_skill", ToolCallID: "c1", Content: makeSkillContent("research"), Timestamp: time.Now()},
-		{Role: "assistant", Content: "doing research..."},
-		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c2", Type: "function", Function: provider.FunctionCall{Name: "use_skill", Arguments: `{"name":"research"}`}}}},
-		{Role: "tool", Name: "use_skill", ToolCallID: "c2", Content: makeSkillContent("research"), Timestamp: time.Now()},
-		{Role: "assistant", Content: "done"},
-		{Role: "user", Content: "next"},
-		{Role: "assistant", Content: "ok"},
-		{Role: "user", Content: "next2"},
-		{Role: "assistant", Content: "ok2"},
-		{Role: "user", Content: "next3"},
-		{Role: "assistant", Content: "ok3"},
-	}
-
-	_, result := compressTier1(messages, 3)
-
-	if result[1].Compressed != "" {
-		t.Errorf("first skill (recent) should stay full, got Compressed=%q", result[1].Compressed)
-	}
-	if result[4].Compressed != "" {
-		t.Errorf("second skill (recent) should stay full, got Compressed=%q", result[4].Compressed)
-	}
-}
-
 func TestCompressTier1_SkillExpired(t *testing.T) {
 	// Single skill load older than 1 hour → should be compressed with reload hint.
 	messages := []provider.Message{
@@ -183,11 +153,12 @@ func TestCompressTier1_SkillExpired(t *testing.T) {
 	}
 }
 
-func TestCompressTier1_SkillNotExpired(t *testing.T) {
-	// Single skill load within 1 hour → should NOT be compressed.
+func TestCompressTier1_RecentSkillCompressed(t *testing.T) {
+	// Tier 1 only runs once the cache is cold, so age no longer matters:
+	// a fresh skill load outside the protection window is compressed.
 	messages := []provider.Message{
 		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "use_skill", Arguments: `{"name":"research"}`}}}},
-		{Role: "tool", Name: "use_skill", ToolCallID: "c1", Content: makeSkillContent("research"), Timestamp: time.Now().Add(-30 * time.Minute)},
+		{Role: "tool", Name: "use_skill", ToolCallID: "c1", Content: makeSkillContent("research"), Timestamp: time.Now()},
 		{Role: "assistant", Content: "researching"},
 		{Role: "user", Content: "next"},
 		{Role: "assistant", Content: "ok"},
@@ -197,13 +168,10 @@ func TestCompressTier1_SkillNotExpired(t *testing.T) {
 		{Role: "assistant", Content: "ok3"},
 	}
 
-	modified, result := compressTier1(messages, 3)
-	// May be modified due to wake trim, but skill should not be compressed.
-	m := result[1]
-	if m.Compressed != "" {
-		t.Errorf("skill within 1 hour should not be compressed, got: %s", m.Compressed)
+	_, result := compressTier1(messages, 3)
+	if !strings.Contains(result[1].Compressed, "use_skill to reload") {
+		t.Errorf("recent skill outside the protection window should be compressed, got: %q", result[1].Compressed)
 	}
-	_ = modified
 }
 
 func TestCompressTier1_HeartbeatSmallContent(t *testing.T) {
@@ -339,10 +307,10 @@ func TestCompressTier1_ReasoningTrimmed(t *testing.T) {
 	}
 }
 
-func TestCompressTier1_ReasoningNotTrimmedRecent(t *testing.T) {
-	// Assistant message <3h old with reasoning → should NOT be marked.
+func TestCompressTier1_RecentReasoningTrimmed(t *testing.T) {
+	// Age no longer matters: recent reasoning outside the protection window is trimmed.
 	messages := []provider.Message{
-		{Role: "assistant", Content: "answer", ReasoningContent: "thinking...", Timestamp: time.Now().Add(-1 * time.Hour)},
+		{Role: "assistant", Content: "answer", ReasoningContent: "thinking...", Timestamp: time.Now()},
 		{Role: "user", Content: "next"},
 		{Role: "assistant", Content: "ok"},
 		{Role: "user", Content: "next2"},
@@ -352,8 +320,8 @@ func TestCompressTier1_ReasoningNotTrimmedRecent(t *testing.T) {
 	}
 
 	_, result := compressTier1(messages, 3)
-	if result[0].ReasoningTrimmed {
-		t.Error("recent assistant reasoning should not be trimmed")
+	if !result[0].ReasoningTrimmed {
+		t.Error("reasoning outside the protection window should be trimmed regardless of age")
 	}
 }
 
