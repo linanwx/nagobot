@@ -46,7 +46,7 @@ func TestCompressSessionAppliesTier1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 40 messages keep the last 10; the last 3 assistants are protected.
+	// 40 messages keep the last 10; Tier 1 trims all of their reasoning.
 	var assistants []provider.Message
 	for _, m := range got.Messages {
 		if m.Role == "assistant" {
@@ -57,9 +57,8 @@ func TestCompressSessionAppliesTier1(t *testing.T) {
 		t.Fatalf("kept %d assistant messages, want 5", len(assistants))
 	}
 	for i, m := range assistants {
-		want := i < 2
-		if m.ReasoningTrimmed != want {
-			t.Errorf("assistant %d (%q) ReasoningTrimmed = %v, want %v", i, m.Content, m.ReasoningTrimmed, want)
+		if !m.ReasoningTrimmed {
+			t.Errorf("assistant %d (%q) reasoning not trimmed", i, m.Content)
 		}
 	}
 }
