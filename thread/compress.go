@@ -63,18 +63,12 @@ func (m *Manager) runCompressionScan() {
 		return
 	}
 
-	type candidate struct {
-		key  string
-		idle time.Duration
-	}
-
 	m.mu.Lock()
-	var candidates []candidate
+	var candidates []string
 	now := time.Now()
 	for key, t := range m.threads {
-		idle := now.Sub(t.lastActiveAt)
-		if t.state == threadIdle && idle >= tier1IdleMin {
-			candidates = append(candidates, candidate{key: key, idle: idle})
+		if t.state == threadIdle && now.Sub(t.lastActiveAt) >= tier1IdleMin {
+			candidates = append(candidates, key)
 		}
 	}
 	m.mu.Unlock()
@@ -83,15 +77,15 @@ func (m *Manager) runCompressionScan() {
 		return
 	}
 
-	for _, c := range candidates {
+	for _, key := range candidates {
 		// Tier 1 runs first (mechanical, idempotent, cheap).
-		m.tryTier1Compress(c.key)
+		m.tryTier1Compress(key)
 		// Tier-lossy runs next for agents that opt into slide_window — hard-deletes
 		// old history to keep simple writing models off Tier 2/3. (stateless is
 		// handled at turn-start, not here.)
-		m.tryTierLossyCompress(c.key)
+		m.tryTierLossyCompress(key)
 		// Tier 2 runs additionally when tokens exceed threshold.
-		m.tryTier2Compress(c.key)
+		m.tryTier2Compress(key)
 	}
 }
 
