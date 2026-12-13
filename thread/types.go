@@ -96,11 +96,6 @@ const (
 	// rewriting even the last few messages discards every cached prefix. OpenAI's
 	// documented retention is up to one hour.
 	tier1IdleMin = 60 * time.Minute
-
-	// Tier 2: AI-driven silent compression (remaining < Tier2Token). It replaces
-	// the history wholesale, so it waits for a cold cache too, and runs after
-	// Tier 1 in the same scan so it only fires if Tier 1 was not enough.
-	tier2IdleMin = tier1IdleMin
 )
 
 // ThreadConfig contains shared dependencies for creating threads.
