@@ -65,10 +65,6 @@ func TestReadBoundFileFullThenUnchangedThenDiff(t *testing.T) {
 		t.Fatalf("diff body wrong:\n%s", out)
 	}
 
-	_, f = runTool(t, rf, ctx, map[string]any{"path": p, "full": true})
-	if f["view"] != "full" {
-		t.Fatalf("full:true should force a full read, got %v", f)
-	}
 	if st := set.Stale(); len(st) != 0 {
 		t.Fatalf("file still stale after reading: %+v", st)
 	}

@@ -55,9 +55,6 @@ func (t *ReadFileTool) Def() provider.ToolDef {
 			"tail": map[string]any{
 				"type": "integer",
 			},
-			"full": map[string]any{
-				"type": "boolean",
-			},
 		},
 		"required": []string{"path"},
 	}
@@ -77,7 +74,6 @@ type readFileArgs struct {
 	Offset int    `json:"offset,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
 	Tail   int    `json:"tail,omitempty"`
-	Full   bool   `json:"full,omitempty"`
 
 	// whole renders the entire file with no line or byte window. Set only for
 	// a bound file's complete read: the model holds a copy only when it saw
@@ -180,14 +176,14 @@ func (t *ReadFileTool) readBound(set *ctxfiles.Set, f ctxfiles.File, a readFileA
 		}
 		return fields
 	}
-	if !a.Full && view == sha {
+	if view == sha {
 		return toolResult("read_file", header(map[string]any{
 			"path":                   f.Path,
 			ctxfiles.FieldView:       ctxfiles.ViewUnchanged,
 			ctxfiles.FieldContentSHA: sha,
 		}), promptReadUnchanged.Text())
 	}
-	if !a.Full && view != "" {
+	if view != "" {
 		if old, ok := set.Snapshot(view); ok {
 			if d, ok := ctxfiles.Diff(old, content); ok && (content == "" || len(d) < len(content)) {
 				set.SaveSnapshot(content)
