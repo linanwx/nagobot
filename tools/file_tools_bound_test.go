@@ -88,6 +88,24 @@ func TestReadBoundWindowIsNotAView(t *testing.T) {
 	}
 }
 
+// A model that always fills offset and limit still reads a bound file whole.
+func TestBoundReadFromTheTopIgnoresLimit(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "USER.md")
+	os.WriteFile(p, []byte("a\nb\nc\nd\n"), 0o644)
+	ctx, set := boundCtx(t, ctxfiles.File{Path: p})
+	out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p, "offset": 1, "limit": 2})
+	if f["view"] != "full" || f["next_offset"] != "" || !strings.Contains(out, "4\td") {
+		t.Fatalf("offset 1 with a small limit was not a whole read:\n%s", out)
+	}
+	if st := set.Stale(); len(st) != 0 {
+		t.Fatalf("file still listed after reading it: %+v", st)
+	}
+	_, f = runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": p, "offset": 3, "limit": 1})
+	if f["view"] != "" {
+		t.Fatalf("a read from line 3 recorded a view: %v", f)
+	}
+}
+
 func TestReadVirtualFile(t *testing.T) {
 	ctx, _ := boundCtx(t, ctxfiles.File{Path: "nagobot://calendar", Gen: func() string { return "Today: Monday\n" }})
 	out, f := runTool(t, &ReadFileTool{}, ctx, map[string]any{"path": "nagobot://calendar"})
