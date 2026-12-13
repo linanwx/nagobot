@@ -1,6 +1,6 @@
 ---
 name: third-party-skill-setup
-description: Use when user wants to set up browser automation tools, install playwright-cli, or prepare dependencies for browser-based skills. Also use when browser automation reports a missing binary, a wrong Node.js version, or a missing browser, or when a tool reports missing dependencies that need installation.
+description: Set up browser automation dependencies (`playwright-cli`, Node.js, Chromium) or troubleshoot missing browser binaries/versions.
 ---
 # Third-Party Skill Setup
 
@@ -60,7 +60,7 @@ uses the system browser by default and needs no download.
 ### Step 5: Install the skill and verify
 
 ```
-exec: nagobot skill install --source=skills.sh microsoft/playwright-cli --force
+exec: {{WORKSPACE}}/bin/nagobot skill install --source=skills.sh microsoft/playwright-cli --force
 ```
 
 `--force` refreshes an already-installed copy; without it a stale skill from an

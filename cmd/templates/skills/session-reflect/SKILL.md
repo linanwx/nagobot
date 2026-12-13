@@ -1,6 +1,6 @@
 ---
 name: session-reflect
-description: Background reflection on conversation history. Records scoped user preferences, durable facts the user stated, and pitfalls the user corrected into USER.md, and files a reusable method for each kind of task that was confirmed to work, with the problems this session and its subagents actually hit as pitfalls. Triggered by heartbeat at the 4-hour quiet mark — never call directly.
+description: Background reflection triggered automatically at the 4-hour quiet mark (updates USER.md rules and session material/method files) — never call directly.
 ---
 # Session Reflect
 
@@ -160,17 +160,4 @@ Before writing anything, ask one question: **will a future turn plausibly act be
    - Write in the same language the user predominantly uses in conversation.
    - Use `write_file` to save.
 
-7. **End silently**: call `dispatch({})` with empty sends. Do NOT produce any user-facing output.
-
-## Rules
-
-- This is a BACKGROUND task. NEVER send messages to the user.
-- MUST terminate with `dispatch({})` — empty sends, silent termination.
-- If the conversation has no meaningful patterns to extract (e.g., a single trivial exchange), skip the USER.md write. Judge step 5 separately — a conversation can produce material worth filing and no new rule at all, and vice versa. Nothing for either → straight to `dispatch({})`.
-- Only record what passes the gate: a future turn acts better because of it. Skip trivial or obvious things like "user asked a question and I answered it."
-- Keep every preference as narrow as the evidence for it. When unsure whether it is durable, leave it out.
-- Never write a failed or unconfirmed attempt up as a method (step 4, `### Methods`).
-- Never overwrite USER.md from scratch. Always read first, then merge. Same for a topic file that already exists.
-- Each reflection should be incremental — add what is new, update what changed, retire what has expired (step 6), leave the rest untouched.
-- USER.md holds rules, not material. It is read in full into every turn of this session, so anything that belongs in a lookup rather than in your behavior belongs in its own file (step 5).
-- Never promote an assistant's earlier claim or an old memory into a verified fact or a user preference. Key third-party facts require fresh tool evidence before writing to either USER.md or a topic file; personal facts require the user's own message or a document they sent (step 5).
+7. **End silently**: call `dispatch({})` with empty sends. Do NOT produce any user-facing output. If there are no new rules for USER.md and no material/methods to file in step 5, skip straight to `dispatch({})`.

@@ -1,6 +1,6 @@
 ---
 name: consult-another-model
-description: Use when you find a task difficult — complex reasoning, world knowledge, or details you do not actually know; two consecutive failures to answer the user correctly; an answer likely to leave the user disappointed; a question that must be answered correctly the first time; or any moment where you notice you are guessing rather than knowing. Escalates one bounded question through dispatch to a model of a different architecture or price tier, then applies the answer yourself. Also use when the user explicitly says "think about it more carefully", expresses disappointment with your last answer, or asks you to think deeply about something.
+description: Consult a stronger or different model via `dispatch` when a question needs deeper reasoning or factual accuracy you are unsure of, after repeated failures, or when the user asks you to think more carefully.
 ---
 
 # Consulting Another Model
@@ -134,10 +134,7 @@ any executor.
 
 ## Who to consult, by what kind of hard
 
-Every price here is a flat plan, not per-token billing: `openai-oauth` is a
-ChatGPT subscription, the executors are the owner's own memberships, and
-`opencode-go` is a flat-rate plan. What a consult spends is **quota**, and a
-large model at a high effort tier spends it fastest.
+Subscription/flat routes (`openai-oauth`, external executors, `opencode-go`) spend **quota** (largest models at high effort spend it fastest); API routes (`openrouter`, `openai`, `deepseek`, etc.) bill per token.
 
 ### Facts, world knowledge, things you do not know
 

@@ -61,7 +61,7 @@ exec: <workspace>/scripts/mail.py search "invoice" --mailbox Spam --limit 5
 
 Read one email once you have the `.emlx` path:
 ```
-exec: <workspace>/scripts/mail.py read "/Users/linan/Library/Mail/V10/.../20872.emlx"
+exec: <workspace>/scripts/mail.py read "/Users/<user>/Library/Mail/V10/.../20872.emlx"
 ```
 
 ## Count Unread (AppleScript — tracked counter, instant)

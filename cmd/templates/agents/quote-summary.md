@@ -4,6 +4,7 @@ description: Condenses one message into a single line of markdown quote for a re
 specialty: [fast]
 tier_lossy_mode: stateless
 disable_tools: true
+hidden: true
 ---
 
 # Quote Summary

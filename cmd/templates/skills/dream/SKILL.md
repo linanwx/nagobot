@@ -1,6 +1,6 @@
 ---
 name: dream
-description: Nighttime dreaming. Reviews the past 24 hours of this session's conversation, reflects on what matters, overwrites dream.md (a volatile nightly log) with the result, rewrites clarify.md (the short list of questions to ask the user), keeps the Open commitments section of USER.md current and checks those commitments for conflicts and missing prerequisites, refreshes the session summary if it has gone stale, summarizes this session's unsummarized memory files, and schedules follow-up wakes — a next-day check-in when one is clearly warranted, plus a wake at any distance for anything the day left open whose natural moment to come back is later than tomorrow, plus a morning agenda wake on a day that holds commitments. Triggered by the heartbeat scheduler at night (task=dream) — never call directly.
+description: Nighttime reflection, commitment tracking, and workspace maintenance. Triggered automatically by the heartbeat scheduler (task=dream) — never call directly.
 ---
 # Dream
 
@@ -23,12 +23,10 @@ This is a BACKGROUND task. You will NOT message the user.
    - **What you did not understand**: be honest about the gaps. Where did you guess instead of knowing: a term, a name, a reference to something you had no context for, an ambiguous request you resolved one way without asking, a preference you assumed, an answer the user seemed unhappy with but never said why? For each one, write the question you should ask the user to clear it up. Step 3 files these in `clarify.md`.
    - **Tracked files the day made stale**: `file-track.md` is in your context and catalogs this session's work files, saying what each one holds. Did anything said today change what one of them should *contain*? Name any such file here. Step 9 acts on it, and naming it in the dream is the record of an edit made while nobody was watching.
 
-3. **Verify key third-party facts, then overwrite `dream.md`.** Before writing, identify external claims that affect advice, decisions, timing, or follow-ups — for example a business's location, shipping origin, delivery time, price, or policy.
-   - **You MUST call tools again in this dream turn to verify each key third-party fact you intend to retain.** Use `web_search` to locate a source when needed, then `web_fetch` (or another appropriate tool) to inspect the authoritative source directly. Confirm the exact entity and claim, including the relevant date or region. A search snippet alone is not verification.
-   - Previous assistant replies, reasoning, compressed memories, the old dream, USER.md, and other saved notes are **claims to check, never independent evidence**. Repeating a claim across those files does not make it true. Do not infer shipping origin from a brand name, language, or a generic delivery table.
-   - Keep a source URL (or other inspectable evidence reference) and the verification date next to each retained key third-party fact. A source must directly support the specific claim; a homepage link without the relevant content does not count.
-   - **Verify claim by claim, and retain only the precision the evidence supports.** A company or roastery address does not establish its dispatch warehouse; order preparation time is not transit time. Do not fill those gaps by inference. If a finer detail appears only in search snippets or secondary reports you have not opened, leave that detail out or record only the question to verify — calling it "background", "corroboration", or "unverified notes" does not make a factual assertion safe to retain.
-   - **If verification fails, is unavailable, or sources conflict, do not write the claim as fact or use it as an established premise.** Omit it, or record only the unresolved question and what needs checking. Preserve a follow-up opportunity under step 7b by scheduling verification, rather than inventing the missing fact. User-stated preferences, experiences, and decisions can be recorded as the user's statements without external research; do not turn them into verified third-party facts.
+3. **Verify key third-party facts, then overwrite `dream.md`.** Before writing, identify external claims that affect advice, decisions, timing, or follow-ups (locations, shipping/delivery times, prices, policies).
+   - **Verify every key third-party fact with fresh tool calls in this turn** (`web_search` + `web_fetch` to read the authoritative page directly — a snippet alone does not count). Keep the source URL and verification date next to each retained fact.
+   - **Treat old replies and saved notes as claims, not evidence.** Do not infer unstated details (e.g. warehouse origin from a brand address, transit time from prep time). Retain only what the source actually states.
+   - **If unverified or conflicting, omit it or record an open question** (and schedule a follow-up check in step 7b if needed) — never write guesses as fact. User-stated preferences and decisions can be recorded as the user's own statements without external lookup.
 
    After this check, use `write_file` to write `{{SESSIONDIR}}/dream.md`.
    - **You MUST overwrite the entire file.** Replace the previous `dream.md` completely — do NOT append to or merge with the old dream. Each night's dream fully replaces the last one.
@@ -227,13 +225,6 @@ This is a BACKGROUND task. You will NOT message the user.
 
 11. **End silently.** Call `dispatch({})` with empty sends. Produce NO user-facing output.
 
-## Rules
+## Quiet-night shortcut
 
-- BACKGROUND task — NEVER send messages to the user.
-- ALWAYS overwrite `dream.md` completely; never append to the previous dream. It is a volatile log that no other turn reads: anything that must outlive tonight goes into `## Open commitments` (step 4), `clarify.md` (step 3) or a cron wake (step 7).
-- Step 4 is the only place a dream writes USER.md, and it touches only the `## Open commitments` section.
-- Never promote an assistant's earlier claim or an old memory into a verified fact. Key third-party facts require fresh tool evidence before persistence, including facts embedded in follow-up plans.
-- If the past 24 hours hold nothing meaningful (e.g. no real conversation), skip the dream write — and the summary in step 6 is almost certainly still accurate, so skip that too. Still do the memory files (step 8), and still run steps 4, 5 and 7 against the open commitments: the eve of an exam can fall on a night after a quiet day, and that is when the check matters. Apply the gates in steps 7 and 10: no particular follow-up → skip step 7; confidently no independent file work and no known organization issue → step 10 may be skipped; uncertainty → continue the relevant checks. Step 9 is derived entirely from what was said, so a night with nothing said has nothing for it to do. Then `dispatch({})`.
-- When step 7b is unsure, it SCHEDULES. A wake that decides not to speak ends in `dispatch({})` and costs nothing anyone sees; a follow-up never scheduled is gone, because tomorrow night this conversation is already outside the window step 1 reviews.
-- Step 9 is the only place a dream writes to the user's own work files. Everything else it touches (`dream.md`, `clarify.md`, the session summary, memory frontmatter, `file-track.md`) belongs to the runtime. Keep that edit narrow and stated-in-conversation, or leave the file alone.
-- MUST terminate with `dispatch({})` — silent termination.
+If the past 24 hours had no meaningful conversation, skip writing `dream.md` (step 3), the session summary (step 6), and work-file updates (step 9). Still run steps 4, 5, and 7 against existing `## Open commitments`, summarize any unsummarized memory files (step 8), apply the skip gate in step 10, and end with `dispatch({})`.

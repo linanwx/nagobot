@@ -1,6 +1,6 @@
 ---
 name: send-docs
-description: Send a local file (PDF, document, archive, code, log, generated HTML, anything non-image) to the user as a native channel attachment by writing standard Markdown link syntax `[label](path)` in your reply. Supported on Discord and WeCom; falls back to plain text on other channels.
+description: Send a local file (PDF, document, archive, code, log, generated HTML, anything non-image) to the user as a native channel attachment by writing standard Markdown link syntax `[label](path)` in your reply. Supported on Discord, WeCom, and Web; falls back to plain text on other channels.
 ---
 # Send Docs
 
@@ -17,7 +17,7 @@ Standard Markdown link:
 ```
 
 - `label` — short description (may be empty: `[](path)`).
-- `path` — an absolute filesystem path (e.g. `{{WORKSPACE}}/media/report.pdf`).
+- `path` — an absolute filesystem path or a path relative to `{{WORKSPACE}}` (e.g. `media/report.pdf` or `{{WORKSPACE}}/media/report.pdf`).
 
 The link can appear **anywhere** in your reply, including mid-paragraph. It does not need its own line.
 
@@ -34,7 +34,7 @@ On its own line:
 ```
 Sure, here is the dataset.
 
-[raw data](/Users/me/.nagobot/workspace/media/dataset.csv)
+[raw data]({{WORKSPACE}}/media/dataset.csv)
 ```
 
 Multiple files in one message:

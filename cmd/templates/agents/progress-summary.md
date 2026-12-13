@@ -4,6 +4,7 @@ description: Summarizes a running turn's tool-call activity into a short progres
 specialty: [lowcost]
 tier_lossy_mode: stateless
 disable_tools: true
+hidden: true
 ---
 
 # Progress Summary

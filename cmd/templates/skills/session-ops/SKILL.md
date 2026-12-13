@@ -1,6 +1,6 @@
 ---
 name: session-ops
-description: Use when you need to recall something from a past conversation that is not in your current context — "when did I last ...", "what did we decide about ...", "have I told you about ..." — or to recall a preference, rule, or correction the user established in ANOTHER session ("didn't I tell you to ...", "how do I like ... done"), or to review past conversations and search session memory across sessions. Also for context usage/compression stats, inspecting which model/provider a session is using (model resolution chain), session metadata, and session settings (switch agent, set timezone), including "what model am I using" and debugging model routing.
+description: Search past conversations and memory across sessions (recall prior facts, decisions, or preferences from other sessions), inspect session lists/stats/model routing, or configure a session's agent, pinned model, or timezone.
 ---
 # Session Operations
 
@@ -337,12 +337,4 @@ exec: {{WORKSPACE}}/bin/nagobot set-timezone --session <session_key>
 - `--session`: session key (required). Examples: `discord:123456`, `telegram:78910`, `cli`.
 - `--timezone`: IANA timezone name. Examples: `Asia/Shanghai`, `America/New_York`, `Europe/London`. Omit or empty to clear.
 
-**Note**: `set-agent` and `set-timezone` changes take effect on the **next message** in that session. Changes persist across server restarts (saved to config.yaml).
-
-## Per-Session Model Switching
-
-When a user asks to use a specific model for a session:
-
-**Case 1: User wants to switch to an existing agent** — use `set-agent --session <key> --agent <name>`.
-
-**Case 2: User wants a specific provider/model** — use `set-agent --session <key> --provider <provider> --model <model>`. This writes a `type:session` rule that pins the model for that session only, overriding specialty routing. No agent file is created, no other config touched.
+**Note**: `set-agent` and `set-timezone` changes take effect on the **next message** in that session and persist across restarts.

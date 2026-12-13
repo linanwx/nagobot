@@ -1,6 +1,6 @@
 ---
 name: create-html
-description: Build a self-contained HTML file, upload it via `nagobot upload-html`, and share the returned URL — or revise a page already published in this conversation and republish it over the same URL. Two flavors — precise SVG diagrams/charts/visualizations, and long-form layout pages (articles, reports, infographics, dashboards, presentation slides, landing pages). Loads as a router — read the matching reference file for the specific task instead of pulling everything into context. Best for documents, code, presentations / PPT, and interactive or dynamic display; prefer it over the `image` skill when the result is structured (diagrams / charts) or needs interaction or animation.
+description: Build a self-contained HTML page (SVG diagrams/charts or long-form articles/reports/slides/dashboards), upload it via `nagobot upload-html`, and share the URL — or revise and republish an existing page in place. Prefer over `image` for structured diagrams, charts, documents, or interactive visuals.
 ---
 # Create HTML (image / singlepage)
 

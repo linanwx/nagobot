@@ -4,6 +4,7 @@ description: Fast upfront description of an incoming image for the media preview
 specialty: [image]
 tier_lossy_mode: stateless
 disable_tools: true
+hidden: true
 sections:
   - user_memory_section
 ---

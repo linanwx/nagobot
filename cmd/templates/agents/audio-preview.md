@@ -4,6 +4,7 @@ description: Fast upfront transcription of an incoming voice clip for the media 
 specialty: [audio]
 tier_lossy_mode: stateless
 disable_tools: true
+hidden: true
 sections:
   - user_memory_section
 ---

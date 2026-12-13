@@ -1,6 +1,6 @@
 ---
 name: dispatch-guide
-description: 'Use when about to call the `dispatch` tool and unsure which `to` form to pick, when unsure whether plain reply text will reach your human, when a dispatch validation error reports a mismatch between asserted caller kind and actual caller, or when handling a `progress` `event: turn_ended` wake from a previously dispatched subagent/fork. Focused decision tree for speaking to your own human (plain text), routing to peers (caller:session / session), spawning (subagent / fork), receiving child results, and silent termination.'
+description: Worked examples, decision table, and validation-error troubleshooting for the `dispatch` tool (cross-session Q&A, subagent/subagent_fork spawning, progress/turn_ended handling, and silent termination).
 ---
 
 # Dispatch Routing Guide
@@ -75,7 +75,7 @@ Then:
 - **Fields**: `body` + `params`: either `{session_key}` (existing session) or `{channel, user_id}` (channel endpoint, created if missing).
 
 ### `subagent`: spawn (or wake existing) child thread
-- **Use when**: parallel subtasks, delegation to specialty agents (`imagereader` / `audioreader` / `researcher`).
+- **Use when**: parallel subtasks, delegation to specialty agents (`imagereader` / `audioreader` / `search` / `coder`).
 - **Key shape**: `{current}:threads:{task_id}`. Reusing `task_id` wakes the existing child (result note: `resumed`).
 - **Async**: the child runs independently. When its turn ends you get a `progress` wake marked `event: turn_ended` (see "Receiving child results").
 - **Fields**: `body` + `params`: `task_id` (required, `[a-z0-9_-]+`), `agent` (optional, falls back to session default), `provider`+`model` (optional model override).
@@ -91,9 +91,9 @@ Then:
 - **Don't use when**: you received a cross-session wake you suspect was misrouted (use `caller:session` to inform the peer). Or when your human is waiting: give them at least a brief reply.
 - **Must be alone**: batched with other tool calls, `dispatch({})` is a no-op (nothing sent, turn continues). To actually end the turn silently it must be the only tool call in the message.
 
-## Asking another lifeform (cross-session Q&A)
+## Asking another session (cross-session Q&A)
 
-`to=session` isn't only for one-way notifications. It's the mechanism for **asking another session a question and getting an answer back**, useful when another lifeform holds context, expertise, or material you need.
+`to=session` isn't only for one-way notifications. It's the mechanism for **asking another session a question and getting an answer back**, useful when another session holds context, expertise, or material you need.
 
 The full round-trip:
 
@@ -142,7 +142,7 @@ I've asked the telegram:42 session for the Q3 timeline; I'll pass it on when it 
 Got the timeline from peer: ...
 ```
 
-**`to=session` vs `to=subagent`**: subagent spawns a *new fresh* worker thread you control (you pick agent, child has no prior context). `to=session` reaches an *existing* lifeform with its own history and identity; use this when the value is in *who they already are* (their session memory, their relationship with their own user, their accumulated context), not in spawning a fresh worker.
+**`to=session` vs `to=subagent`**: subagent spawns a *new fresh* worker thread you control (you pick agent, child has no prior context). `to=session` reaches an *existing* session with its own history and identity; use this when the value is in *who they already are* (their session memory, their relationship with their own user, their accumulated context), not in spawning a fresh worker.
 
 ## Receiving child results (`progress`, `event: turn_ended`)
 
@@ -184,13 +184,13 @@ Plain text in this turn goes to your human, not the child. Don't
 `dispatch(to=caller:session)` here: the caller of a progress wake is the
 system, not the child.
 
-**Running-progress notes** (`source: progress`, body starting with `⏳`, no
+**Running-progress notes** (`source: progress`, body starting with `⏳` or `🔍`, no
 `event: turn_ended`) are different: the child is still mid-turn and this is not
 a result. If it surfaced useful information or a preliminary conclusion, relay
-it to your human in a short line. If it is heading the wrong way or has stalled,
-steer it in real time: `dispatch(to=subagent|subagent_fork)` with the same
-`task_id`, saying exactly what to change; the message reaches its running turn.
-Otherwise `dispatch({})`.
+it to your human in a short line. If it is heading the wrong way, has stalled, or
+is looking up something you already know, steer it in real time with
+`dispatch(to=subagent|subagent_fork)` and the same `task_id`. Otherwise
+`dispatch({})`.
 
 **Parallel children**: each child sends its own notice when its turn ends. You
 can answer as each one lands, or wait for the last; notices already handled are
@@ -311,11 +311,11 @@ dispatch({})
 dispatch(sends=[{to: "caller:session", body: "> Re: \"...\"\nYes, see attached..."}])
 
 # Delegate research, tell your human, finish the turn
-dispatch(sends=[{to: "subagent", params: {agent: "researcher", task_id: "find-x"}, body: "Find X"}])
-I've started a researcher on X; I'll report back when it finishes.
+dispatch(sends=[{to: "subagent", params: {agent: "search", task_id: "find-x"}, body: "Find X"}])
+I've started a search on X; I'll report back when it finishes.
 
 # Reflect on current conversation
-dispatch(sends=[{to: "subagent_fork", params: {agent: "reflector", task_id: "reflect-1"}, body: "Summarize what we decided"}])
+dispatch(sends=[{to: "subagent_fork", params: {agent: "general", task_id: "reflect-1"}, body: "Summarize what we decided"}])
 
 # Notify another channel
 dispatch(sends=[{to: "session", params: {session_key: "telegram:99"}, body: "Build finished"}])
@@ -337,10 +337,10 @@ Findings: 1) ... 2) ...
 
 # Parallel fan-out: distinct task_ids; each child notifies you separately
 dispatch(sends=[
-  {to: "subagent", params: {agent: "researcher", task_id: "angle-pricing"},  body: "Investigate pricing landscape for X"},
-  {to: "subagent", params: {agent: "researcher", task_id: "angle-competitors"}, body: "List top 5 competitors and their positioning"},
-  {to: "subagent", params: {agent: "researcher", task_id: "angle-regulation"},  body: "Summarize regulatory constraints in EU/US"},
-  {to: "subagent", params: {agent: "researcher", task_id: "angle-tech"},        body: "Compare available tech stacks"}
+  {to: "subagent", params: {agent: "search", task_id: "angle-pricing"},  body: "Investigate pricing landscape for X"},
+  {to: "subagent", params: {agent: "search", task_id: "angle-competitors"}, body: "List top 5 competitors and their positioning"},
+  {to: "subagent", params: {agent: "search", task_id: "angle-regulation"},  body: "Summarize regulatory constraints in EU/US"},
+  {to: "subagent", params: {agent: "search", task_id: "angle-tech"},        body: "Compare available tech stacks"}
 ])
 Investigating across 4 angles; I'll report as they come in.
 ```

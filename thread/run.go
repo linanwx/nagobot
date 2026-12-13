@@ -1019,11 +1019,9 @@ func (t *Thread) executorRuleConflict() error {
 }
 
 func noProviderMessage() string {
-	return `No LLM provider configured. To get started, send:
-
-/init --provider openrouter --model deepseek/deepseek-v4.1-flash --api-key YOUR_KEY
-
-Supported providers: openrouter, deepseek, openai`
+	return "No LLM provider configured. To get started, send:\n\n" +
+		"/init --provider openrouter --model deepseek/deepseek-v4.1-flash --api-key YOUR_KEY\n\n" +
+		"Supported providers: " + strings.Join(provider.SupportedProviders(), ", ")
 }
 
 // resolvedProviderModel returns the provider and model name for the current agent.

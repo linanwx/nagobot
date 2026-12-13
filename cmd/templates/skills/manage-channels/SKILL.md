@@ -1,6 +1,6 @@
 ---
 name: manage-channels
-description: Configure messaging channels (Telegram, Discord, Feishu). Use when the user wants to set up a bot, change bot tokens, manage allowed users/chats, or troubleshoot channel connectivity.
+description: Configure the Telegram channel via CLI (bot token, allowed users/chats, status). Other channels (Discord, Feishu, WeCom) are configured in config.yaml.
 ---
 # Manage Channels
 

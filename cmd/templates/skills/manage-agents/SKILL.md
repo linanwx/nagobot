@@ -9,7 +9,7 @@ description: Create, edit, list, or delete agent templates. Use when the user wa
 - `{{WORKSPACE}}/agents/` — your custom agents. Safe to write. Never auto-cleaned.
 - `{{WORKSPACE}}/agents-builtin/` — **read-only**. Wiped and re-copied from the binary embed on every `nagobot update` / `onboard --sync`. Anything you put here is deleted on next update.
 
-Read `agents-builtin/` to inspect built-in agents (`soul`, `coder`, `fallout`, `general`, `tidyup`, …); never write to it. To customize a built-in, copy it into `agents/` and edit the copy — files in `agents/` win when the same name exists in both.
+Read `agents-builtin/` to inspect built-in agents (`soul`, `coder`, `general`, `search`, `tidyup`, …); never write to it. To customize a built-in, copy it into `agents/` and edit the copy — files in `agents/` win when the same name exists in both.
 
 ## List Available Agents
 
@@ -60,6 +60,7 @@ The runtime injects sections, tools, skills, and user memory automatically — *
 | `specialty` | recommended | model-routing tags, **array** (see below) |
 | `sections` | optional | per-session injections (see below) |
 | `context_window_cap` | optional | clamp window for this agent, e.g. `64k`, `200k`, `1M` |
+| `hidden` | optional | `true` omits system-only agents from the `{{AGENTS}}` prompt list |
 | `tier_lossy_mode` / `tier_lossy_keep` | optional | compression tuning for high-traffic agents |
 
 ### `specialty` — model routing
@@ -91,7 +92,7 @@ exec: rm {{WORKSPACE}}/agents/<name>.md
 **Before deleting**, audit which sessions pin this agent — if any do, thread creation will silently fail and their messages will be dropped:
 
 ```
-exec: grep -l '"agent": "<name>"' {{WORKSPACE}}/sessions/*/*/meta.json
+exec: grep -rl --include="meta.json" '"agent": "<name>"' {{WORKSPACE}}/sessions/
 ```
 
 For each pinned session, clear the pin:
