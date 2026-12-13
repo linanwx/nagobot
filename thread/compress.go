@@ -19,6 +19,12 @@ const (
 	compressKeepAssistants = 3    // protect last N assistant turns
 	softTrimHeadRunes      = 1500 // runes kept from start of result
 	softTrimTailRunes      = 1500 // runes kept from end of result
+
+	// toolCompressMinBytes: tool results shorter than this are never compressed.
+	// The header-only stub is ~120-130 bytes, and an empty result (no grep
+	// matches, empty or missing file, no search results) is ~150-350 bytes,
+	// so compressing one would make it longer and lose the "nothing found".
+	toolCompressMinBytes = 400
 )
 
 // runeHead returns the first n runes of s. If s has fewer than n runes, returns s unchanged.
@@ -434,6 +440,9 @@ func computeToolCompressed(m *provider.Message) string {
 	// still look like a complete read while the model holds only part of it.
 	// It leaves the history only with its whole turn (Tier 2/3, the trim).
 	if ctxfiles.IsViewResult(m.Content) {
+		return ""
+	}
+	if len(m.Content) < toolCompressMinBytes {
 		return ""
 	}
 	if m.Name == "use_skill" {

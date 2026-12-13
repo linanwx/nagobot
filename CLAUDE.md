@@ -763,7 +763,7 @@ Measured on bot-a over the week to 2026-11-22: with no Tier-1 run in between, th
 
 Idempotency is not prefix stability. `compressTier1` recomputes from `Content` and converges, but its output depends on position (the protection window) and the rules themselves, so a run at a different moment rewrites different messages. Any new rewrite rule, or any change to an existing one, rewrites every session's history once on deploy.
 
-- Tool result compression: `use_skill`, `read_file`, `web_fetch`, `web_search`, `grep`, `health` → header-only with a call-again hint; other results over 3000 runes → head+tail. There is no age gate: Tier 1 only runs on a cold cache or inside `compress-session`, so age no longer separates live content from stale.
+- Tool result compression: `use_skill`, `read_file`, `web_fetch`, `web_search`, `grep`, `health` → header-only with a call-again hint; other results over 3000 runes → head+tail. There is no age gate: Tier 1 only runs on a cold cache or inside `compress-session`, so age no longer separates live content from stale. A result under 400 bytes (`toolCompressMinBytes`) is never touched: the stub is ~120-130 bytes, and an empty file, a missing file or a grep with no match is ~150-350, so cutting it would make it longer and lose the "nothing found" answer.
 - Wake payload compression (strip redundant YAML fields)
 - Body compression (large system-sender content → head+tail)
 - **Heartbeat turn trim**: marks entire heartbeat turns for removal if `isHeartbeatSkipTurn` returns true:
