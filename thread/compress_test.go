@@ -118,7 +118,7 @@ func TestCompressTier1_WakeTrimIdempotent(t *testing.T) {
 }
 
 func makeSkillContent(skillName string) string {
-	return "---\nskill: " + skillName + "\ndir: /workspace/skills/" + skillName + "\n---\n\n# " + skillName + " instructions\n\nSome skill content here."
+	return "---\nskill: " + skillName + "\ndir: /workspace/skills/" + skillName + "\n---\n\n# " + skillName + " instructions\n\nSome skill content here.\n" + strings.Repeat("More skill instructions.\n", 20)
 }
 
 func TestCompressTier1_SkillExpired(t *testing.T) {
@@ -927,5 +927,22 @@ func TestMarkHeartbeatTurns_ProgressBareSilentDispatch(t *testing.T) {
 		if msgs[k].Compressed != "" || msgs[k+1].HeartbeatTrim {
 			t.Errorf("turn at %d did more than dispatch({}) and must be kept", k)
 		}
+	}
+}
+
+func TestCompressTier1_ShortToolResultKept(t *testing.T) {
+	short := "---\ntool: grep\nstatus: ok\nlines: 0\npattern: foo\n---\n\nNo matches found."
+	messages := []provider.Message{
+		{Role: "tool", Name: "grep", ToolCallID: "c1", Content: short},
+		{Role: "user", Content: "next"},
+		{Role: "assistant", Content: "ok"},
+		{Role: "user", Content: "next2"},
+		{Role: "assistant", Content: "ok2"},
+		{Role: "user", Content: "next3"},
+		{Role: "assistant", Content: "ok3"},
+	}
+	_, result := compressTier1(messages, 3)
+	if result[0].Compressed != "" {
+		t.Errorf("a result under %d bytes should stay as is, got %q", toolCompressMinBytes, result[0].Compressed)
 	}
 }
