@@ -63,17 +63,6 @@ end if
 
 ## Brightness (Display)
 
-Get brightness (requires `brightness` tool or direct call):
-```
-exec: osascript -e '
-tell application "System Events"
-    tell appearance preferences
-        return "Use brightness CLI for direct control"
-    end tell
-end tell
-'
-```
-
 Via `brightness` CLI (install: `brew install brightness`):
 ```
 exec: brightness -l
@@ -197,7 +186,7 @@ Check Focus status (macOS 12+):
 exec: plutil -p ~/Library/DoNotDisturb/DB/Assertions.json 2>/dev/null | head -20
 ```
 
-## Sleep / Lock / Restart
+## Sleep & Lock
 
 Lock screen:
 ```

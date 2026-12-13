@@ -199,7 +199,7 @@ func TestBuildWakePayload_RecentChatInMarkdownBody(t *testing.T) {
 	if got := sysmsg.LookupScalar(mapping, "action"); got != wakeActionHint(WakeImagePreview) {
 		t.Fatalf("action should be the source hint:\ngot:  %s\nwant: %s", got, wakeActionHint(WakeImagePreview))
 	}
-	for _, want := range []string{"## history", "user: earlier", "## message", "What now?", "## instruction", "Use the history as conversation context", "Follow the YAML action field"} {
+	for _, want := range []string{"## history", "user: earlier", "## message", "What now?", "## instruction", "Use the history as conversation context", "follow only the YAML action field"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)
 		}

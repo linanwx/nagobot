@@ -32,7 +32,7 @@ var (
 	promptReadImageUnsupported = prompts.Declare("tool-results/read-file-image-unsupported", prompts.OneLine())
 	promptReadImageDelegate    = prompts.Declare("tool-results/read-file-image-delegate", prompts.WithVars("PATH"))
 	promptReadAudioUnsupported = prompts.Declare("tool-results/read-file-audio-unsupported", prompts.OneLine())
-	promptReadAudioDelegate    = prompts.Declare("tool-results/read-file-audio-delegate", prompts.OneLine())
+	promptReadAudioDelegate    = prompts.Declare("tool-results/read-file-audio-delegate", prompts.WithVars("PATH"))
 	promptReadPDF              = prompts.Declare("tool-results/read-file-pdf", prompts.OneLine())
 	promptReadUnchanged        = prompts.Declare("tool-results/read-file-unchanged", prompts.OneLine())
 	promptReadDiff             = prompts.Declare("tool-results/read-file-diff", prompts.OneLine())

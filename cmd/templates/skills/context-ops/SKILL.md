@@ -12,7 +12,7 @@ Compress the current session to free up token budget while preserving continuity
 
 1. Determine `session_file`:
    - First choice: use the path from the Context Pressure Notice.
-   - Fallback: `{{WORKSPACE}}/sessions/cli/session.jsonl`.
+   - Fallback: `{{SESSIONDIR}}/session.jsonl`.
 2. Generate a unique temp file path: `{{WORKSPACE}}/.tmp/compressed-<UNIQUE>.txt` where `<UNIQUE>` is derived from the session key (replace `:` and `/` with `-`). This prevents race conditions when multiple sessions compress concurrently.
 3. Write a compressed summary of the conversation so far (see guidance below) to the unique temp file with `write_file`.
 4. Run:
@@ -20,7 +20,7 @@ Compress the current session to free up token budget while preserving continuity
    {{WORKSPACE}}/bin/nagobot compress-session <session_file> <temp_file>
    ```
    The command replaces the session file with only the tail messages and prints your summary back in the output. This summary becomes the permanent context anchor — it will not be trimmed by the system.
-5. Reply with COMPRESS_OK after seeing the successful result. Then continue the original task if any.
+5. On a background compression wake (`source: compression`), end silently via `dispatch({})`. When compressing because the context is nearly full, call `dispatch` with `to=resume` and the task to continue as `body`. Otherwise confirm completion and continue the original task if any.
 
 ### Compression Guidance
 
@@ -55,7 +55,7 @@ Reset the session to start completely fresh.
 
 1. Determine `session_file`:
    - First choice: use the path from the Context Pressure Notice.
-   - Fallback: `{{WORKSPACE}}/sessions/cli/session.jsonl`.
+   - Fallback: `{{SESSIONDIR}}/session.jsonl`.
 2. Run:
    ```
    exec: {{WORKSPACE}}/bin/nagobot compress-session --clear <session_file>

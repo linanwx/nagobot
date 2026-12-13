@@ -6,7 +6,7 @@ description: Read-only reporting on spend and performance — check LLM provider
 
 ## Check Provider Balances
 
-Query account balance/credits for configured providers. Supports OpenRouter, DeepSeek, and OpenAI (OAuth rate-limit quota from cached response headers).
+Query account balance/credits for configured providers. Supported providers: `openrouter`, `deepseek`, `moonshot-cn`, `moonshot-global`, `zhipu-cn`, `zhipu-global` (OpenAI, OpenAI OAuth, and opencode-go do not expose a balance API). Pass `--refresh` to bypass cached balance results.
 
 Check all providers:
 ```
@@ -17,7 +17,8 @@ Check a specific provider:
 ```
 exec: {{WORKSPACE}}/bin/nagobot monitor --balance --provider openrouter
 exec: {{WORKSPACE}}/bin/nagobot monitor --balance --provider deepseek
-exec: {{WORKSPACE}}/bin/nagobot monitor --balance --provider openai
+exec: {{WORKSPACE}}/bin/nagobot monitor --balance --provider moonshot-cn
+exec: {{WORKSPACE}}/bin/nagobot monitor --balance --provider zhipu-cn
 ```
 
 ## Query Performance Metrics

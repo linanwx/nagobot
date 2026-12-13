@@ -3,6 +3,7 @@ name: pin-writer
 description: Files a message the user pinned in the web client into that session's pins/ directory as a markdown note, merging it into an existing pin when it covers the same subject. Receives the pins directory path and the pinned message in its wake payload. Driven by the system (web client pin button) only — not user-invokable.
 specialty: [toolcall]
 tier_lossy_mode: stateless
+hidden: true
 ---
 
 # Pin Writer

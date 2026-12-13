@@ -8,4 +8,4 @@ Answer with one of:
   - dispatch(sends=[{to: "session", body: "...", params: {session_key: "..."}}]): wake a DIFFERENT session (not your caller).
   - dispatch({}): silently end the turn.
 
-This session has no human of its own and no dispatching session reading its output, so plain text has nowhere to go. Name a target explicitly.
+Plain text in this session is dropped; call dispatch explicitly.

@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -61,5 +63,37 @@ func TestResolveAgentRoute_AgentRuleWinsAndCascades(t *testing.T) {
 	// gpt-5.6-luna on openai-oauth is vision-capable — no gap.
 	if route.Gap != "" {
 		t.Fatalf("unexpected gap: %+v", route)
+	}
+}
+
+func TestBuildPromptSection_SkipsHiddenAgents(t *testing.T) {
+	ws := t.TempDir()
+	agentsDir := filepath.Join(ws, "agents")
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	visible := "---\nname: helper\ndescription: Visible helper\n---\nHelper prompt.\n"
+	hidden := "---\nname: internal-worker\ndescription: System only\nhidden: true\n---\nInternal prompt.\n"
+	if err := os.WriteFile(filepath.Join(agentsDir, "helper.md"), []byte(visible), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agentsDir, "internal-worker.md"), []byte(hidden), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	reg := NewRegistry(ws)
+	out := reg.BuildPromptSection()
+	if !strings.Contains(out, "- helper: Visible helper") {
+		t.Fatalf("visible agent missing from prompt section:\n%s", out)
+	}
+	if strings.Contains(out, "internal-worker") {
+		t.Fatalf("hidden agent leaked into prompt section:\n%s", out)
+	}
+	if !strings.Contains(out, "to=subagent|subagent_fork") {
+		t.Fatalf("prompt section missing subagent_fork:\n%s", out)
+	}
+	// Hidden agents must still be loadable directly by name.
+	if _, err := reg.New("internal-worker"); err != nil {
+		t.Fatalf("hidden agent should still be loadable: %v", err)
 	}
 }

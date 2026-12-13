@@ -1,6 +1,6 @@
 ---
 name: send-image
-description: Send images to the user by writing standard Markdown image syntax in your reply. Supported on Discord and WeCom; falls back to plain text on other channels.
+description: Send images to the user by writing standard Markdown image syntax in your reply. Supported on Discord, WeCom, and Web; falls back to plain text on other channels.
 ---
 # Send Image
 
@@ -39,7 +39,7 @@ On its own line:
 ```
 Sure, here is the screenshot.
 
-![screenshot](/Users/me/.nagobot/workspace/media/img-20260101-123456.png)
+![screenshot]({{WORKSPACE}}/media/img-20260101-123456.png)
 ```
 
 Multiple images:

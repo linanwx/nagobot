@@ -1,11 +1,6 @@
 ---
 name: manage-config
-description: Change nagobot's configuration — set or replace LLM provider API keys, switch which model a session or agent runs on, and set up web search providers. This is the WRITE path — add a key, rotate an expired key, change the model, fix a misconfigured provider. Use when the user wants to configure, change, or troubleshoot provider/model/search settings. To only READ balances or usage, use monitoring instead.
-examples:
-  - rotate an expired provider API key
-  - 把机器人的默认模型换成另一家的
-  - update the OpenRouter key in the config
-  - 帮我更新一下配置里的 API 密钥
+description: Change nagobot settings — add or rotate LLM provider API keys, switch session/agent models, or configure web search providers. For changing settings only (to check balances or usage, use monitoring instead).
 ---
 # Manage Configuration
 
@@ -22,9 +17,9 @@ With custom API base URL:
 exec: {{WORKSPACE}}/bin/nagobot set-provider-key --provider <name> --api-key <api_key> --api-base <url>
 ```
 
-Supported providers: `openai`, `openrouter`, `deepseek`, `moonshot-cn`, `moonshot-global`, `zhipu-cn`, `zhipu-global`.
+Supported providers: `openai`, `openrouter`, `deepseek`, `moonshot-cn`, `moonshot-global`, `zhipu-cn`, `zhipu-global`, `opencode-go`.
 
-Gemini, MiMo and MiniMax are reachable **only through `openrouter`** — `google/gemini-*`, `xiaomi/mimo-*`, `minimax/minimax-m3`. Their native providers were removed because none of them exposes a remaining balance to an inference key. xAI was removed for the same reason and has **no** replacement route: grok is not registered anywhere, so do not try to select it.
+Gemini is reachable through `openrouter` (`google/gemini-*`); MiMo and MiniMax are reachable through `openrouter` or `opencode-go`. xAI/Grok is not registered.
 
 ### List All Provider Key Status
 

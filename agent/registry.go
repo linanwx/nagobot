@@ -28,6 +28,7 @@ type AgentDef struct {
 	TierLossyMode     string // "slide_window" | "stateless" | "" (disabled)
 	TierLossyKeep     int    // slide_window: last N turns to retain (ignored for stateless)
 	DisableTools      bool   // when true, the agent runs with no tools
+	Hidden            bool   // when true, omitted from {{AGENTS}} prompt section
 	ExternalBrief     string // frontmatter external_brief: guidance for an external executor
 }
 
@@ -186,6 +187,7 @@ func loadAgentsFromDir(dir string, dest map[string]*AgentDef) {
 			TierLossyMode:     tierLossyMode,
 			TierLossyKeep:     tierLossyKeep,
 			DisableTools:      meta.DisableTools,
+			Hidden:            meta.Hidden,
 		}
 	}
 }
@@ -281,7 +283,7 @@ func (r *AgentRegistry) BuildPromptSection() string {
 	r.mu.RLock()
 	defs := make([]*AgentDef, 0, len(r.agents))
 	for _, def := range r.agents {
-		if strings.HasPrefix(strings.ToLower(def.Name), "fixed-to") {
+		if def.Hidden || strings.HasPrefix(strings.ToLower(def.Name), "fixed-to") {
 			continue
 		}
 		defs = append(defs, def)
@@ -313,7 +315,7 @@ func buildAgentsPrompt(defs []*AgentDef, rules []config.ModelRule, defProvider, 
 	cli := filepath.Join(workspace, "bin", "nagobot")
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Available agents (use with dispatch to=subagent|fork, agent=<name>). Each entry shows its model routing, resolved as agent rule → specialty rules → default (%s/%s):\n", defProvider, defModel)
+	fmt.Fprintf(&sb, "Available agents (use with dispatch to=subagent|subagent_fork, agent=<name>). Each entry shows its model routing, resolved as agent rule → specialty rules → default (%s/%s):\n", defProvider, defModel)
 	var gaps []*AgentDef
 	gapRoutes := map[string]agentRoute{}
 	for _, def := range defs {

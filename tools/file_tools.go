@@ -248,7 +248,7 @@ func (t *ReadFileTool) handleAudio(ctx context.Context, absPath, mimeType string
 		if !rt.AudioReaderConfigured {
 			return toolResult("read_file", fields, promptReadAudioUnsupported.Text())
 		}
-		return toolResult("read_file", fields, promptReadAudioDelegate.Text())
+		return toolResult("read_file", fields, promptReadAudioDelegate.Render(prompts.Vars{"PATH": absPath}))
 	}
 	return toolResult("read_file", fields, fmt.Sprintf("<<media:%s:%s>>", mimeType, absPath))
 }
