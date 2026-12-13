@@ -23,7 +23,7 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 |---|---|---|
 | `--image` (required, repeatable) | — | Reference image. Add multiple `--image` flags for multi-reference compositing — the prompt then references them as `image 1` / `image 2`. PNG / JPEG / WebP. |
 | `--prompt` (required) | — | Edit instruction. Reference inputs as `image 1`, `image 2`. |
-| `--mask` | unset | Optional PNG mask. Transparent regions = the area to edit. Applies to the first `--image`. |
+| `--mask` | unset | Optional PNG mask. Transparent regions = the area to edit. Applies to the first `--image`. Needs `--provider openai`; the default `openrouter` refuses it. |
 
 For shared flags (`--provider`, `--model`, `--size`, `--quality`, `--format`, `--compression`, `--output`) see the parent `SKILL.md`.
 
@@ -65,7 +65,7 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 ---
 command: edit-image
 status: ok
-provider: openai
+provider: openrouter
 model: gpt-image-2.6-flare
 images: "2"
 input_tokens: "460"

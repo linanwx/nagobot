@@ -42,14 +42,14 @@ var (
 
 var generateImageCmd = &cobra.Command{
 	Use:     "generate-image --prompt <text> [flags]",
-	Short:   "Generate an image (GPT Image) and save it to disk",
+	Short:   "Generate an image (GPT Image via OpenRouter or OpenAI) and save it to disk",
 	GroupID: "internal",
 	RunE:    runGenerateImage,
 }
 
 func init() {
 	generateImageCmd.Flags().StringVarP(&genImagePrompt, "prompt", "p", "", "Image prompt (required)")
-	generateImageCmd.Flags().StringVar(&genImageProvider, "provider", "openai", "openai (direct API)")
+	generateImageCmd.Flags().StringVar(&genImageProvider, "provider", "openrouter", "openrouter | openai (direct API)")
 	generateImageCmd.Flags().StringVar(&genImageModel, "model", defaultImageModel, "Image model name as understood by the chosen provider")
 	generateImageCmd.Flags().StringVar(&genImageSize, "size", "auto", "auto | 1024x1024 | 1536x1024 | 1024x1536")
 	generateImageCmd.Flags().StringVar(&genImageQuality, "quality", "auto", "auto | low | medium | high")
@@ -123,10 +123,12 @@ func runGenerateImage(_ *cobra.Command, _ []string) error {
 	provider := strings.ToLower(strings.TrimSpace(genImageProvider))
 	var result imageGenResult
 	switch provider {
+	case "openrouter":
+		result, err = generateViaOpenRouter(cfg, params)
 	case "openai":
 		result, err = generateViaOpenAI(cfg, params)
 	default:
-		return fmt.Errorf("--provider must be openai (got %q)", genImageProvider)
+		return fmt.Errorf("--provider must be openrouter or openai (got %q)", genImageProvider)
 	}
 	if err != nil {
 		return err
