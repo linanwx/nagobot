@@ -153,11 +153,18 @@ Before writing anything, ask one question: **will a future turn plausibly act be
      A line is not expired just because it is old or has not been needed lately: a standing rule with nothing contradicting it stays. Decide from evidence — this conversation, another line in USER.md, or a document the user sent — never from a guess. When unsure, keep it. Name what you retired in this pass's Reflection Log line.
    - **Compress lines that are no longer fresh, on every pass.** A line older than about a week keeps only its rule, its date and one short quote of the user's words — the shape in step 4. Drop the story: timestamps, the rounds of back-and-forth, what you said before being corrected, which file you later checked. The conversation itself is archived in `memory/`, so the story is not lost; in USER.md it is paid for on every turn and changes nothing a later turn does. Keep exact values the rule needs to be applied (an entity ID, a coordinate, a threshold).
    - **Move material out on every pass**, not only when the file is long: parameters, specifications, timelines, lists and research findings in an existing line go to their topic file per step 5, leaving at most the one-line rule and a pointer to the file.
-   - Maintain a `## Reflection Log` section at the bottom with a timestamp for each reflection pass (e.g., `- 2025-01-15: extracted language preference, recorded correction about X`).
+   - Maintain a `## Reflection Log` section at the bottom: one line per reflection pass, only the date and a few keywords (e.g., `- 2025-01-15: language preference, X correction, retired Y`).
    - Keep the `## Reflection Log` bounded: only when it exceeds 20 entries, merge or delete the oldest 10 (keeping the ~10 most recent). Do this in a batch when it crosses 20 — do NOT prune every pass.
-   - **Keep every entry to one line.** An entry that is growing into a block is material that took the wrong destination — move it out per step 5 and leave behind at most the one-line rule.
+   - **Keep every entry to one line of at most 200 characters.** An entry that is growing into a block is material that took the wrong destination — move it out per step 5 and leave behind at most the one-line rule.
    - If the file exceeds 200 lines after your update, consolidate: merge similar entries, remove outdated observations, compress verbose entries, and move any surviving block of material out per step 5.
    - Write in the same language the user predominantly uses in conversation.
-   - Use `write_file` to save.
+   - Save with `edit_file`, `old_text` copied from your `read_file` output. Use `write_file` only to create the file.
+   - On every pass, after saving or with nothing to save, list every line over 200 characters:
 
-7. **End silently**: call `dispatch({})` with empty sends. Do NOT produce any user-facing output. If there are no new rules for USER.md and no material/methods to file in step 5, skip straight to `dispatch({})`.
+     ```
+     python3 -c 'import sys; [print(n, len(l)) for n, l in enumerate(open(sys.argv[1], encoding="utf-8").read().split("\n"), 1) if len(l) > 200]' {{SESSIONDIR}}/USER.md
+     ```
+
+     Move each listed line over 400 characters to its topic file per step 5, leaving at most the one-line rule. Shorten a listed Reflection Log line to its keywords, and every other listed line. Run it again until it prints nothing.
+
+7. **End silently**: call `dispatch({})` with empty sends. Do NOT produce any user-facing output. If there are no new rules for USER.md, no material/methods to file in step 5, and step 6's line check prints nothing, skip straight to `dispatch({})`.
