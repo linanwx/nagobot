@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,8 +40,18 @@ func TestCompressSessionAppliesTier1(t *testing.T) {
 	}
 
 	clearFlag = false
-	if err := runCompressSession(nil, []string{sessionFile, summary}); err != nil {
-		t.Fatalf("compress-session: %v", err)
+	out := captureStdout(t, func() {
+		if err := runCompressSession(nil, []string{sessionFile, summary}); err != nil {
+			t.Fatalf("compress-session: %v", err)
+		}
+	})
+	// The output is the header only: it names the memory file and does not
+	// print the summary back.
+	if want := "memory: " + filepath.Join(dir, "memory", time.Now().Format("2006-01-02")+".md"); !strings.Contains(out, want) {
+		t.Errorf("output missing %q:\n%s", want, out)
+	}
+	if strings.Contains(out, "summary\n") || strings.Contains(out, "skip_trim") {
+		t.Errorf("output prints the summary or skip_trim:\n%s", out)
 	}
 
 	got, err := session.ReadFileRaw(sessionFile)
@@ -97,4 +108,22 @@ func TestTailCutoffCountsSentTokens(t *testing.T) {
 	if got := tailCutoff([]provider.Message{{Role: "assistant", Content: "x"}}, 20000); got != 1 {
 		t.Fatalf("cutoff without user = %d, want 1", got)
 	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+	fn()
+	w.Close()
+	data, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }

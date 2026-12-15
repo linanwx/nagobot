@@ -54,7 +54,8 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 	}
 	orig.Key = session.DeriveKeyFromPath(sessionFile)
 	origCount := len(orig.Messages)
-	var content string // summary text, set in compress path
+	var content string    // summary text, set in compress path
+	var memoryPath string // memory file the summary was appended to
 	origMessages := make([]provider.Message, origCount)
 	copy(origMessages, orig.Messages)
 	_, orig.Messages = thread.CompressTier1(orig.Messages)
@@ -114,7 +115,11 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 					sep = "\n"
 				}
 				header := fmt.Sprintf("%s## Compression %s\n\n", sep, now.Format("15:04"))
-				_, _ = f.WriteString(header + content + "\n")
+				if _, err := f.WriteString(header + content + "\n"); err != nil {
+					logger.Warn("compress-session: failed to write memory file", "err", err)
+				} else {
+					memoryPath = memoryFile
+				}
 			}
 		}
 
@@ -143,6 +148,9 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 	}
 	if content != "" {
 		fields["estimated_tokens"] = record.EstimatedTokens
+	}
+	if memoryPath != "" {
+		fields["memory"] = memoryPath
 	}
 	fmt.Print(tools.CmdResult("compress-session", fields, ""))
 	return nil
