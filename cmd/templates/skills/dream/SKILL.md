@@ -12,7 +12,7 @@ This is a BACKGROUND task. You will NOT message the user.
 
 ## Workflow
 
-1. **Review the past 24 hours, plus what is already committed.** The recent conversation is already in your context — use the timestamps to scope to the **last 24 hours** and ignore older conversation. (The full session log is at `{{SESSIONDIR}}/session.jsonl` if you need more than what is in context.) The commitments made before that window are in the `## Open commitments` section of USER.md, injected in your system prompt (the `user_preference` section); review them too, whether or not today mentioned them.
+1. **Review the past 24 hours, plus what is already committed.** The recent conversation is already in your context — use the timestamps to scope to the **last 24 hours** and ignore older conversation. Conversation compressed out of context in that window is in `{{SESSIONDIR}}/memory/` (today's and yesterday's `YYYY-MM-DD.md`, sections `## Compression HH:MM`): `read_file` them and review the sections from the last 24 hours too. The commitments made before that window are in the `## Open commitments` section of USER.md, injected in your system prompt (the `user_preference` section); review them too, whether or not today mentioned them.
 
 2. **Reflect** on that 24-hour window. Stay grounded in what actually happened. Cover:
    - **Data worth keeping**: useful links, commands, decisions, facts, numbers.
