@@ -90,19 +90,7 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 			return fmt.Errorf("input file is empty")
 		}
 
-		tailCount := origCount / 4
-		cutoff := origCount - tailCount
-		// Adjust cutoff to avoid splitting a tool_calls→tool sequence.
-		for cutoff > 0 && cutoff < origCount && orig.Messages[cutoff].Role == "tool" {
-			cutoff--
-		}
-		if cutoff > 0 && cutoff < origCount && orig.Messages[cutoff-1].Role == "assistant" && len(orig.Messages[cutoff-1].ToolCalls) > 0 {
-			cutoff--
-		}
-		// Ensure tail starts with a user message (required by some providers).
-		for cutoff < origCount && orig.Messages[cutoff].Role != "user" {
-			cutoff++
-		}
+		cutoff := tailCutoff(orig.Messages, cfgContextWindow())
 		tail := orig.Messages[cutoff:]
 		newMessages := make([]provider.Message, 0, len(tail))
 		newMessages = append(newMessages, tail...)
@@ -161,6 +149,38 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 		fmt.Print(tools.CmdResult("compress-session", fields, ""))
 	}
 	return nil
+}
+
+// tailKeepPercent is the share of the context window the kept tail may fill,
+// counted as sent (Tier 1 applied, trimmed turns dropped).
+const tailKeepPercent = 15
+
+// tailCutoff walks back from the last user message, one user message at a
+// time, summing the tokens actually sent from that message to the end, and
+// stops at the first user message where the sum exceeds tailKeepPercent of
+// the context window. Returns len(messages) when there is no user message.
+func tailCutoff(messages []provider.Message, contextWindow int) int {
+	budget := contextWindow * tailKeepPercent / 100
+	cutoff := len(messages)
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role != "user" {
+			continue
+		}
+		cutoff = i
+		if thread.EstimateMessagesTokens(thread.ApplyCompressed(messages[i:])) > budget {
+			break
+		}
+	}
+	return cutoff
+}
+
+// cfgContextWindow returns the configured context window, or the default
+// when the config cannot be loaded.
+func cfgContextWindow() int {
+	if cfg, err := config.Load(); err == nil {
+		return cfg.GetContextWindowTokens()
+	}
+	return config.DefaultConfig().GetContextWindowTokens()
 }
 
 func buildCompressionRecord(ts time.Time, sessionKey string, messages []provider.Message, messagesAfter int) monitor.CompressionRecord {
