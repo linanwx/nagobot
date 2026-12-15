@@ -142,12 +142,9 @@ func runCompressSession(_ *cobra.Command, args []string) error {
 		"session":         sessionFile,
 	}
 	if content != "" {
-		fields["skip_trim"] = true
 		fields["estimated_tokens"] = record.EstimatedTokens
-		fmt.Print(tools.CmdResult("compress-session", fields, content))
-	} else {
-		fmt.Print(tools.CmdResult("compress-session", fields, ""))
 	}
+	fmt.Print(tools.CmdResult("compress-session", fields, ""))
 	return nil
 }
 

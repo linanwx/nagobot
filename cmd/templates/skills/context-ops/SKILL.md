@@ -19,7 +19,7 @@ Compress the current session to free up token budget while preserving continuity
    ```
    {{WORKSPACE}}/bin/nagobot compress-session <session_file> <temp_file>
    ```
-   The command replaces the session file with only the tail messages and prints your summary back in the output. This summary becomes the permanent context anchor — it will not be trimmed by the system.
+   The command replaces the session file with only the tail messages.
 5. On a background compression wake (`source: compression`), end silently via `dispatch({})`. When compressing because the context is nearly full, call `dispatch` with `to=resume` and the task to continue as `body`. Otherwise confirm completion and continue the original task if any.
 
 ### Compression Guidance
