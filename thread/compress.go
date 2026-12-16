@@ -262,8 +262,8 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 		if m.SkipTrim {
 			continue
 		}
-		// Skip messages already marked by the heartbeat/progress trim pass.
-		if m.HeartbeatTrim || (m.Role == "user" && (strings.HasPrefix(m.Compressed, "[heartbeat ") || strings.HasPrefix(m.Compressed, "[progress "))) {
+		// Skip messages already marked by the heartbeat/progress/cron trim pass.
+		if m.HeartbeatTrim || (m.Role == "user" && (strings.HasPrefix(m.Compressed, "[heartbeat ") || strings.HasPrefix(m.Compressed, "[progress ") || strings.HasPrefix(m.Compressed, "[cron "))) {
 			continue
 		}
 
@@ -309,7 +309,9 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 	return modified, result
 }
 
-// markHeartbeatTurns scans for heartbeat turns that can be collapsed to markers.
+// markHeartbeatTurns scans for heartbeat, progress and cron turns that can be
+// collapsed to markers. A cron turn uses the heartbeat rule: trimmed when it
+// ended with dispatch({}) and delivered nothing.
 // A "turn" = user message + all subsequent assistant/tool messages until next user msg.
 // No protectFrom boundary and no age gate of its own: every qualifying turn is
 // trimmed on the next Tier 1 run, since users never see them and leaving them
@@ -327,9 +329,8 @@ func markHeartbeatTurns(messages []provider.Message) bool {
 			continue
 		}
 
-		// Both heartbeat and progress turns are user-invisible system noise
-		// and are trimmed immediately (no protectFrom boundary, no time gate)
-		// when they carried no value.
+		// Heartbeat, progress and cron turns are trimmed immediately (no
+		// protectFrom boundary, no time gate) when they reached nobody.
 		source := messages[i].Source
 		trimType := ""
 		switch {
@@ -337,6 +338,8 @@ func markHeartbeatTurns(messages []provider.Message) bool {
 			trimType = "heartbeat"
 		case strings.HasPrefix(source, "progress"):
 			trimType = "progress"
+		case strings.HasPrefix(source, "cron"):
+			trimType = "cron"
 		default:
 			i++
 			continue
