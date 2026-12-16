@@ -156,7 +156,7 @@ Before writing anything, ask one question: **will a future turn plausibly act be
    - Maintain a `## Reflection Log` section at the bottom: one line per reflection pass, only the date and a few keywords (e.g., `- 2025-01-15: language preference, X correction, retired Y`).
    - Keep the `## Reflection Log` bounded: only when it exceeds 20 entries, merge or delete the oldest 10 (keeping the ~10 most recent). Do this in a batch when it crosses 20 — do NOT prune every pass.
    - **Keep every entry to one line of at most 200 characters.** An entry that is growing into a block is material that took the wrong destination — move it out per step 5 and leave behind at most the one-line rule.
-   - If the file exceeds 200 lines after your update, consolidate: merge similar entries, remove outdated observations, compress verbose entries, and move any surviving block of material out per step 5.
+   - If the file is over 4000 tokens after your update (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`), consolidate: merge similar entries, remove outdated observations, compress verbose entries, and move any surviving block of material out per step 5.
    - Write in the same language the user predominantly uses in conversation.
    - Save with `edit_file`, `old_text` copied from your `read_file` output. Use `write_file` only to create the file.
    - On every pass, after saving or with nothing to save, list every line over 200 characters:
