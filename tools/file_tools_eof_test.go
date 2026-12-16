@@ -191,3 +191,12 @@ func TestEditDuplicateGetsNoFileDump(t *testing.T) {
 		t.Fatalf("duplicate must not carry the not-found hint: %s", out)
 	}
 }
+
+func TestFormatResolvedPathOmitsUnchangedResolution(t *testing.T) {
+	if got := formatResolvedPath("/tmp/example.md", "/tmp/example.md"); got != "/tmp/example.md" {
+		t.Errorf("absolute input: got %q", got)
+	}
+	if got := formatResolvedPath("example.md", "/tmp/example.md"); got != "example.md (resolved: /tmp/example.md)" {
+		t.Errorf("relative input: got %q", got)
+	}
+}
