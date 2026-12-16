@@ -16,7 +16,7 @@ Before writing anything, ask one question: **will a future turn plausibly act be
 
 2. **Read current USER.md**: use `read_file` to load the existing content. If the file is empty or missing, you will create it from scratch.
 
-3. **Review conversation history** since the last reflection (look for a `## Reflection Log` section with timestamps in USER.md to know where you left off). If no prior reflection exists, review the entire conversation.
+3. **Review conversation history** since the last reflection (look for a `## Reflection Log` section with timestamps in USER.md to know where you left off). If no prior reflection exists, review the entire conversation. When needed, also review today's compression report, `{{SESSIONDIR}}/memory/YYYY-MM-DD.md`.
 
    **Read the user's messages first and weigh them most.** Requests, corrections, interruptions, redo requests and repeated narrowing are the evidence. Assistant messages only show what was attempted; an assistant proposal the user never adopted is not a preference and not a fact. Tool outputs come next: they are the evidence for what actually worked.
 
