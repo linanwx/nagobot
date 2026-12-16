@@ -37,7 +37,7 @@ This is a BACKGROUND task. You will NOT message the user.
    Then use `write_file` to overwrite `{{SESSIONDIR}}/clarify.md`: the questions to put to the user. It rides in every turn of this session (as the `to_clarify` block or the bound clarify.md), so this list is how a daytime turn knows what to ask, and that is also why it must stay small.
    - The current list is in your context. Carry forward each question the conversation since has not answered, drop the ones it has, and add tonight's gaps from step 2.
    - **At most 5 questions, most consequential first**, each as one bullet: the actual question to put to the user, then ` — ` and one short clause on why it matters. No headings, no preamble, no dates or sources. Write in the user's language.
-   - Keep `clarify.md` under 500 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); shorten wording before you drop a question.
+   - Keep `clarify.md` under 300 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); shorten wording before you drop a question.
    - No open questions → overwrite it with an empty file rather than inventing questions or leaving stale ones.
    - The list is for asking **when the moment fits**: next time the user raises that topic, or while they are around and the question is quick. It is not a reason to message them, so never schedule a wake in step 7 just to ask one of these.
 

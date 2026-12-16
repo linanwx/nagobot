@@ -98,7 +98,7 @@ Requirements:
 - Date every dated fact so the soul can judge whether it is still current (a "future" plan may already have passed).
 - Write in the same language the people use in conversation.
 - Be factual. Do **not** invent activities, plans, or motivations to fill a section — omit what you do not have, or mark it low confidence.
-- Keep the file under 3000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, drop the oldest low-confidence facts first.
+- Keep the file under 5000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, drop the oldest low-confidence facts first.
 
 ## 6. Finish
 
