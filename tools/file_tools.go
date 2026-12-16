@@ -24,6 +24,9 @@ func absOrOriginal(path string) string {
 }
 
 func formatResolvedPath(input, resolved string) string {
+	if input == resolved {
+		return input
+	}
 	return fmt.Sprintf("%s (resolved: %s)", input, resolved)
 }
 
