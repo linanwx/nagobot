@@ -930,6 +930,46 @@ func TestMarkHeartbeatTurns_ProgressBareSilentDispatch(t *testing.T) {
 	}
 }
 
+// A cron turn follows the heartbeat rule: trimmed when it ended silently and
+// delivered nothing; kept when it spoke or delivered.
+func TestMarkHeartbeatTurns_CronSilent(t *testing.T) {
+	silent := func(id string) []provider.Message {
+		return []provider.Message{
+			{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: id, Type: "function", Function: provider.FunctionCall{Name: "dispatch", Arguments: `{}`}}}},
+			{Role: "tool", Name: "dispatch", ToolCallID: id, Content: "---\noutcome: turn-terminated-silent\n---"},
+		}
+	}
+	var msgs []provider.Message
+	// 0: checked something, ended silently -> trimmed.
+	msgs = append(msgs, provider.Message{Role: "user", Source: "cron", Content: "check the price"},
+		provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "exec", Arguments: `{}`}}}},
+		provider.Message{Role: "tool", Name: "exec", ToolCallID: "c1", Content: "unchanged"})
+	msgs = append(msgs, silent("c2")...)
+	// 5: spoke to the user -> kept.
+	msgs = append(msgs, provider.Message{Role: "user", Source: "cron", Content: "morning note"},
+		provider.Message{Role: "assistant", Content: "Good morning."})
+	// 7: delivered a dispatch before ending silently -> kept.
+	msgs = append(msgs, provider.Message{Role: "user", Source: "cron", Content: "route"},
+		provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "c3", Type: "function", Function: provider.FunctionCall{Name: "dispatch", Arguments: `{}`}}}},
+		provider.Message{Role: "tool", Name: "dispatch", ToolCallID: "c3", Content: "---\noutcome: delivered\n---"})
+	msgs = append(msgs, silent("c4")...)
+
+	markHeartbeatTurns(msgs)
+	if !strings.HasPrefix(msgs[0].Compressed, "[cron at ") {
+		t.Errorf("silent cron turn should get a cron marker, got %q", msgs[0].Compressed)
+	}
+	for j := 1; j < 5; j++ {
+		if !msgs[j].HeartbeatTrim {
+			t.Errorf("message %d of the silent cron turn should be trimmed", j)
+		}
+	}
+	for j := 5; j < len(msgs); j++ {
+		if msgs[j].Compressed != "" || msgs[j].HeartbeatTrim {
+			t.Errorf("message %d belongs to a cron turn that reached someone and must be kept", j)
+		}
+	}
+}
+
 func TestCompressTier1_ShortToolResultKept(t *testing.T) {
 	short := "---\ntool: grep\nstatus: ok\nlines: 0\npattern: foo\n---\n\nNo matches found."
 	messages := []provider.Message{
@@ -944,5 +984,26 @@ func TestCompressTier1_ShortToolResultKept(t *testing.T) {
 	_, result := compressTier1(messages, 3)
 	if result[0].Compressed != "" {
 		t.Errorf("a result under %d bytes should stay as is, got %q", toolCompressMinBytes, result[0].Compressed)
+	}
+}
+
+// A second Tier 1 pass must leave a trimmed cron turn's marker alone, or every
+// run would rewrite it and report a change.
+func TestCompressTier1_CronMarkerStable(t *testing.T) {
+	msgs := []provider.Message{
+		{Role: "user", Source: "cron", Content: "---\nsource: cron\naction: run it\n---\n\ncheck"},
+		{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "dispatch", Arguments: `{}`}}}},
+		{Role: "tool", Name: "dispatch", ToolCallID: "c1", Content: "---\noutcome: turn-terminated-silent\n---"},
+		{Role: "user", Content: "a"}, {Role: "assistant", Content: "b"},
+		{Role: "user", Content: "c"}, {Role: "assistant", Content: "d"},
+		{Role: "user", Content: "e"}, {Role: "assistant", Content: "f"},
+	}
+	_, first := compressTier1(msgs, 3)
+	if !strings.HasPrefix(first[0].Compressed, "[cron at ") {
+		t.Fatalf("first pass should mark the cron wake, got %q", first[0].Compressed)
+	}
+	modified, second := compressTier1(first, 3)
+	if modified || second[0].Compressed != first[0].Compressed {
+		t.Errorf("second pass changed a trimmed cron turn: modified=%v %q", modified, second[0].Compressed)
 	}
 }
