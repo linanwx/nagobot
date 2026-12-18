@@ -101,6 +101,11 @@ type Meta struct {
 	// ExecutorSessionID is the agent-side session id, resumed on the next
 	// process start so the agent keeps its own conversation context.
 	ExecutorSessionID string `json:"executorSessionId,omitempty"`
+	// OverrideProvider / OverrideModel are the native model a dispatch pinned
+	// for this child (params.provider + params.model). The last pair given is
+	// kept, and a later wake that names none runs on it.
+	OverrideProvider string `json:"overrideProvider,omitempty"`
+	OverrideModel    string `json:"overrideModel,omitempty"`
 }
 
 // TokenRatioSample is one observation of estimation accuracy for a given
