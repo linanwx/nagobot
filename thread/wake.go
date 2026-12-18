@@ -9,6 +9,7 @@ import (
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/obs"
 	"github.com/linanwx/nagobot/provider"
+	"github.com/linanwx/nagobot/session"
 	sysmsg "github.com/linanwx/nagobot/thread/msg"
 )
 
@@ -346,10 +347,7 @@ func (t *Thread) RunOnce(ctx context.Context) {
 	defer turnSpan.End()
 
 	t.lastWakeSource = msg.Source
-	// Per-wake model override (from dispatch subagent/fork). Reset every wake —
-	// an empty wake clears any prior override so it never leaks across turns.
-	t.modelOverrideProvider = msg.OverrideProvider
-	t.modelOverrideModel = msg.OverrideModel
+	t.applyModelOverride(msg)
 	if name := strings.TrimSpace(msg.AgentName); name != "" {
 		a, err := t.cfg().Agents.New(name)
 		if err != nil {
@@ -786,5 +784,21 @@ func wakeActionHint(source WakeSource) string {
 		return promptWakeQuote.Text()
 	default:
 		return promptWakeDefault.Text()
+	}
+}
+
+// applyModelOverride sets this turn's model override from dispatch
+// subagent/fork. A wake that names none runs on the pair the child was last
+// dispatched with (meta.json).
+func (t *Thread) applyModelOverride(msg *WakeMessage) {
+	t.modelOverrideProvider = msg.OverrideProvider
+	t.modelOverrideModel = msg.OverrideModel
+	if t.modelOverrideProvider != "" || t.modelOverrideModel != "" || t.mgr == nil {
+		return
+	}
+	if dir := t.mgr.SessionDir(t.sessionKey); dir != "" {
+		meta := session.ReadMeta(dir)
+		t.modelOverrideProvider = meta.OverrideProvider
+		t.modelOverrideModel = meta.OverrideModel
 	}
 }
