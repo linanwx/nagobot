@@ -123,3 +123,33 @@ func TestExternalFirstPromptCarriesTheAgentsInstructions(t *testing.T) {
 		t.Fatalf("first prompt lacks the agent's instructions: %q", p)
 	}
 }
+
+func TestNativeChildKeepsDispatchedModelOnLaterWakes(t *testing.T) {
+	f := newExternalFixture(t)
+	f.rules = []config.ModelRule{
+		{Type: config.ModelRuleAgent, Name: "search", Executor: "fake"},
+	}
+	owner := f.thread("discord:owner")
+	if _, _, err := owner.CreateOrWakeSubagent(context.Background(), "search", "pinned", "go", "openrouter", "x", "native", ""); err != nil {
+		t.Fatal(err)
+	}
+	key := "discord:owner:threads:pinned"
+	meta := session.ReadMeta(f.mgr.SessionDir(key))
+	if meta.OverrideProvider != "openrouter" || meta.OverrideModel != "x" {
+		t.Fatalf("override not written: %+v", meta)
+	}
+	th := f.thread(key)
+	a, err := f.mgr.cfg.Agents.New("search")
+	if err != nil {
+		t.Fatal(err)
+	}
+	th.Agent = a
+	// A follow-up (steer, compression) names no provider.
+	th.applyModelOverride(&WakeMessage{Source: WakeSession, Message: "steer"})
+	if err := th.executorRuleConflict(); err != nil {
+		t.Fatalf("later wake lost the dispatched model: %v", err)
+	}
+	if mc := th.resolvedModelConfig(); mc == nil || mc.Provider != "openrouter" || mc.ModelType != "x" {
+		t.Fatalf("resolved %+v, want openrouter/x", mc)
+	}
+}

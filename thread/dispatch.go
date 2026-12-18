@@ -423,6 +423,13 @@ func (t *Thread) createOrWake(ctx context.Context, key, agentName, body string, 
 		}
 	}
 
+	if overrideProvider != "" && overrideModel != "" {
+		session.UpdateMeta(t.mgr.SessionDir(key), func(meta *session.Meta) {
+			meta.OverrideProvider = overrideProvider
+			meta.OverrideModel = overrideModel
+		})
+	}
+
 	// Wake the target. NewThread (inside Wake) creates the thread if needed,
 	// using agentName (or falling back to meta / default). Attach a recursive
 	// paired sink so the child can still message us mid-work with
