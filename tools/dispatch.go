@@ -350,14 +350,11 @@ func (t *DispatchTool) executorsPhrase() string {
 	if t.host == nil {
 		return "none are enabled in this conversation, so leave executor and cwd out"
 	}
-	names, def := t.host.AvailableExecutors()
+	names, _ := t.host.AvailableExecutors()
 	if len(names) == 0 {
 		return "none are enabled in this conversation, so leave executor and cwd out"
 	}
-	if def == "" {
-		def = "native"
-	}
-	return "available here: native, " + strings.Join(names, ", ") + "; a new task_id with none named gets " + def
+	return "available here: native, " + strings.Join(names, ", ")
 }
 
 var taskIDRegex = regexp.MustCompile(`^[a-z0-9_-]+$`)
