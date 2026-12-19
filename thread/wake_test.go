@@ -373,3 +373,24 @@ func TestCanInjectFollowUpWithoutModelOverride(t *testing.T) {
 		t.Fatal("canMerge must stay strict about model overrides at turn start")
 	}
 }
+
+// TestCanInjectProgressIntoUserTurn: a progress event joins a running user
+// turn instead of waiting for it to end, and still waits behind other turns.
+func TestCanInjectProgressIntoUserTurn(t *testing.T) {
+	progress := &WakeMessage{Source: WakeProgress, Message: "child report"}
+
+	user := &WakeMessage{Source: WakeTelegram, CallerSessionKey: "telegram:alice", Vars: map[string]string{"k": "v"}}
+	if reason := injectRejectReason(user, progress, "soul", nil); reason != "" {
+		t.Fatalf("progress was deferred from a user turn: %s", reason)
+	}
+
+	cron := &WakeMessage{Source: WakeCron}
+	if canInject(cron, progress, "soul", nil) {
+		t.Fatal("progress must not join a cron turn")
+	}
+
+	other := &WakeMessage{Source: WakeProgress, AgentName: "coder"}
+	if canInject(user, other, "soul", nil) {
+		t.Fatal("the agent check still applies to progress")
+	}
+}

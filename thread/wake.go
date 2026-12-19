@@ -187,6 +187,10 @@ func injectRejectReason(running, next *WakeMessage, runningAgent string, default
 				" != running " + running.OverrideProvider + "/" + running.OverrideModel
 		}
 	}
+	// A progress event joins a running user turn.
+	if next.Source == WakeProgress && sysmsg.IsUserVisibleSource(running.Source) {
+		return ""
+	}
 	return turnContextMismatch(running, next)
 }
 
