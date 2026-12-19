@@ -30,6 +30,8 @@ When you reply to another session, start the body with a standalone line `> Re: 
 
 There are two kinds; tell them apart by the body.
 
+If this wake has `injected: true`, it arrived during a turn answering your human: do not use `dispatch({})`; to ignore it, continue that turn, and put anything for your human in that turn's reply.
+
 **A running snapshot** (starts with ⏳ or 🔍, no `event: turn_ended` line): the child is still working and this is NOT its result. Every line describes the moment in its `as of` time, a little earlier than the wake's `time`. Its `activity:` line, when present, is what the child was doing then:
 
 - `running_tool <name> · <time>`: a tool is executing; a long run may be slow or stuck.
