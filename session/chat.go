@@ -285,10 +285,29 @@ func ReadRecentChatSince(sessionDir string, n int, since time.Duration, maxRunes
 	if sessionDir == "" || since <= 0 {
 		return ""
 	}
+	cutoff := time.Now().Add(-since)
+	return renderChatEntries(sessionDir, n, maxRunes, loc, func(ts time.Time) bool {
+		return !ts.Before(cutoff)
+	})
+}
+
+// ReadChatBetween renders, in the same format as ReadRecentChatSince, every
+// chat.jsonl entry with after < ts <= until, uncapped. It backs the cursor mode
+// of `recent-chat`: consecutive windows that share a boundary cover each entry
+// exactly once.
+func ReadChatBetween(sessionDir string, after, until time.Time, maxRunes int, loc *time.Location) string {
+	if sessionDir == "" {
+		return ""
+	}
+	return renderChatEntries(sessionDir, 0, maxRunes, loc, func(ts time.Time) bool {
+		return ts.After(after) && !ts.After(until)
+	})
+}
+
+func renderChatEntries(sessionDir string, n int, maxRunes int, loc *time.Location, keep func(time.Time) bool) string {
 	if loc == nil {
 		loc = time.Local
 	}
-	cutoff := time.Now().Add(-since)
 	path := filepath.Join(sessionDir, chatFileName)
 	f, err := os.Open(path)
 	if err != nil {
@@ -308,7 +327,7 @@ func ReadRecentChatSince(sessionDir string, n int, since time.Duration, maxRunes
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
 			continue
 		}
-		if e.Ts.IsZero() || e.Ts.Before(cutoff) {
+		if e.Ts.IsZero() || !keep(e.Ts) {
 			continue
 		}
 		entries = append(entries, e)
