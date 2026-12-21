@@ -443,7 +443,7 @@ func buildWorldKnowledge(workspace string) string {
 
 // buildPeopleKnowledge reads system/people_knowledge.md and returns its content
 // for prompt injection. Returns "" when absent/empty so no block is injected
-// until the nightly people-knowledge cron has written the file at least once.
+// until the people-knowledge cron has written the file at least once.
 func buildPeopleKnowledge(workspace string) string {
 	if strings.TrimSpace(workspace) == "" {
 		return ""

@@ -41,7 +41,7 @@ func defaultCronSeeds() []cronpkg.Job {
 		},
 		{
 			ID:    "people-knowledge",
-			Expr:  "0 2 * * *",
+			Expr:  "0 */4 * * *",
 			Task:  `You must call use_skill("people-knowledge-updater") and follow its instructions. use_skill function can not skip.`,
 			Agent: "people-knowledge",
 		},
