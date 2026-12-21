@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -252,5 +253,42 @@ func TestFormatChatTime(t *testing.T) {
 		if got := formatChatTime(tsUTC, nowSH, sh); got != "Today 09:00" {
 			t.Errorf("cross-tz: got %q, want %q", got, "Today 09:00")
 		}
+	}
+}
+
+// Cursor mode reads consecutive windows that share a boundary. Every entry
+// must land in exactly one of them, and nothing is capped: a backlog larger
+// than the old --tail limit must not be dropped.
+func TestReadChatBetweenCoversEachEntryOnce(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().Add(-10 * time.Hour)
+	for i := 0; i < 300; i++ {
+		if err := AppendChat(dir, ChatRoleUser, "alice", fmt.Sprintf("msg-%03d", i), base.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b1 := base.Add(100 * time.Minute) // exactly msg-100's ts
+	b2 := base.Add(400 * time.Minute)
+	first := ReadChatBetween(dir, base.Add(-time.Minute), b1, 0, time.Local)
+	second := ReadChatBetween(dir, b1, b2, 0, time.Local)
+
+	seen := map[string]int{}
+	for _, out := range []string{first, second} {
+		for line := range strings.SplitSeq(out, "\n") {
+			if i := strings.Index(line, "msg-"); i >= 0 {
+				seen[line[i:]]++
+			}
+		}
+	}
+	if len(seen) != 300 {
+		t.Fatalf("expected all 300 entries across the two windows, got %d", len(seen))
+	}
+	for k, n := range seen {
+		if n != 1 {
+			t.Errorf("%s appeared %d times", k, n)
+		}
+	}
+	if !strings.Contains(first, "msg-100") || strings.Contains(second, "msg-100") {
+		t.Errorf("an entry on the boundary belongs to the window that ends there")
 	}
 }

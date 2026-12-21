@@ -1,6 +1,6 @@
 ---
 name: people-knowledge
-description: Cron task runner for the nightly people-knowledge update. Runs the people-knowledge-updater skill; not user-invokable.
+description: Cron task runner for the people-knowledge update (every 4 hours). Runs the people-knowledge-updater skill; not user-invokable.
 specialty: [cron, toolcall]
 tier_lossy_mode: stateless
 hidden: true
