@@ -1,28 +1,28 @@
 ---
 name: people-knowledge-updater
-description: Cron-only nightly job that merges the last 24h of user chats into `system/people_knowledge.md`.
+description: Cron-only job (every 4 hours) that merges user chats since its last run into `system/people_knowledge.md`.
 ---
 # People Knowledge Updater
 
-You run nightly on a cron schedule. Your job is to read recent conversations across all real user sessions and produce a single person-centric knowledge file: who the people are, what they have been doing, where they are headed, and the valuable details around them — each tagged with a confidence level. This gives the soul agent cross-session, time-sensitive awareness it otherwise lacks.
+You run every 4 hours on a cron schedule. Your job is to read recent conversations across all real user sessions and produce a single person-centric knowledge file: who the people are, what they have been doing, where they are headed, and the valuable details around them — each tagged with a confidence level. This gives the soul agent cross-session, time-sensitive awareness it otherwise lacks.
 
 This is the social/people counterpart to the world-knowledge updater. You write to `{{WORKSPACE}}/system/people_knowledge.md`, which is injected into the soul agent's system prompt.
 
 ## 1. Anchor the date
 
-Today is {{DATE}}. You run nightly, so you process only the **last 24 hours** of conversation and **merge** what you learn into the existing knowledge file — you are incrementally updating a long-lived snapshot, not rebuilding it from scratch. Date every fact you record so the soul (and your own future runs) can tell whether it is still current.
+Today is {{DATE}}. You process only the conversation **since your last run** and **merge** what you learn into the existing knowledge file — you are incrementally updating a long-lived snapshot, not rebuilding it from scratch. Date every fact you record so the soul (and your own future runs) can tell whether it is still current.
 
-## 2. Collect the last 24h of chat history into a file
+## 2. Collect the chat history since your last run into a file
 
-Gather the **raw, uncompressed** chat logs via the nagobot CLI and **write them to a staging file**, then read that file in pages. The 24h corpus can be large (tens of thousands of tokens), so you stage it to disk and page through it rather than pulling the whole dump into a single tool result. Do **not** use `read-session` or `sample-session`: those return the live, already-compressed session context and have lost older history.
+Gather the **raw, uncompressed** chat logs via the nagobot CLI and **write them to a staging file**, then read that file in pages. The corpus can be large (tens of thousands of tokens), so you stage it to disk and page through it rather than pulling the whole dump into a single tool result. Do **not** use `read-session` or `sample-session`: those return the live, already-compressed session context and have lost older history.
 
-The `recent-chat` command reads the append-only `chat.jsonl` of every session, keeps only entries from the **past 24 hours**, and renders each as a readable `[YYYY-MM-DD HH:MM] role (sender): content` line (newlines collapsed, capped at 1000 chars), labelled by session. Redirect it to a temp file:
+The `recent-chat` command reads the append-only `chat.jsonl` of every session, keeps only entries written **since the last committed run** (`--cursor`; the first run takes the past 24 hours), and renders each as a readable `[YYYY-MM-DD HH:MM] role (sender): content` line (newlines collapsed, capped at 1000 chars), labelled by session. Redirect it to a temp file:
 
 ```
-exec: mkdir -p {{WORKSPACE}}/.tmp && {{WORKSPACE}}/bin/nagobot recent-chat --since 24h --tail 200 --max-chars 1000 > {{WORKSPACE}}/.tmp/people-knowledge-input.txt && wc -l {{WORKSPACE}}/.tmp/people-knowledge-input.txt
+exec: mkdir -p {{WORKSPACE}}/.tmp && {{WORKSPACE}}/bin/nagobot recent-chat --cursor people-knowledge --max-chars 1000 > {{WORKSPACE}}/.tmp/people-knowledge-input.txt && wc -l {{WORKSPACE}}/.tmp/people-knowledge-input.txt
 ```
 
-If the run reported `sessions_with_activity: 0` (the file is essentially empty), there was no user conversation in the last 24h: leave the existing file untouched and skip straight to step 6 (finish).
+If the run reported `sessions_with_activity: 0` (the file is essentially empty), there was no user conversation since the last run: leave the existing file untouched and skip straight to step 6 (finish).
 
 Otherwise **read the staging file in pages** with `read_file` (use `offset`/`limit`, a few hundred lines at a time) so a large corpus never blows your context. Each `===== SESSION: <path> =====` header tells you which channel/session the block below came from (use it for the "seen in" field). Cron/internal sessions carry no people — they won't appear.
 
@@ -51,21 +51,21 @@ For every person that does earn a section, capture:
 
 ## 4. Merge with the existing knowledge file
 
-First read the current snapshot — it holds the people accumulated on previous nights:
+First read the current snapshot — it holds the people accumulated on previous runs:
 
 ```
 read_file: {{WORKSPACE}}/system/people_knowledge.md
 ```
 
-(If the file does not exist yet, this is the first run — start fresh.) Then combine today's findings with it. You are **updating, not replacing**:
+(If the file does not exist yet, this is the first run — start fresh.) Then combine this run's findings with it. You are **updating, not replacing**:
 
-- **Within today**: a person may appear in several sessions; reconcile into one timeline.
-- **Across nights**: update people already in the file with today's new activity/plans; add people who are new; **keep people who were not mentioned today** — do not delete someone just because they were quiet for a day.
+- **Within this run**: a person may appear in several sessions; reconcile into one timeline.
+- **Across runs**: update people already in the file with this run's new activity/plans; add people who are new; **keep people who were not mentioned this run** — do not delete someone just because they were quiet.
 - **Source check**: every fact you add or change must trace to a `user` line (the person's own words, or a document or screenshot they sent). An `assistant` line is the bot's claim, not evidence, even when it states the fact confidently. This matters most for personal facts such as document numbers, expiry dates, amounts and immigration status, which nothing else can verify. A fact found only on `assistant` lines is left out, or kept at `low` with "unconfirmed". Also check whose fact it is: a date stated about one person must not be filed under another.
-- **Confidence**: raise it only when a `user` line corroborates the fact (the person stated it explicitly, across today's sessions or on a later night). The bot repeating a claim, or the claim already sitting in this file or another note, is not corroboration. Lower it for single-mention, inferred, or second-hand claims. Note contradictions rather than silently overwriting.
+- **Confidence**: raise it only when a `user` line corroborates the fact (the person stated it explicitly, across this run's sessions or in a later run). The bot repeating a claim, or the claim already sitting in this file or another note, is not corroboration. Lower it for single-mention, inferred, or second-hand claims. Note contradictions rather than silently overwriting.
 - **Age-out**: drop a person, or a stale plan, only when their newest dated fact is clearly old (e.g. > 30 days) and nothing has refreshed it. Turn passed plans (a "future" date now in the past) into outcomes, or remove them.
 - Drop entries that never carried real signal — don't pad the file with empty names.
-- **Retire what fails the bar in step 3.** That bar governs the whole file, not just tonight's findings: a public-figure section left behind by an earlier run is deleted the next time you write the file, even when today's conversation never mentioned them. Fold anything still worth keeping into the relevant user's own section before removing it.
+- **Retire what fails the bar in step 3.** That bar governs the whole file, not just this run's findings: a public-figure section left behind by an earlier run is deleted the next time you write the file, even when this run's conversation never mentioned them. Fold anything still worth keeping into the relevant user's own section before removing it.
 
 ## 5. Write the file
 
@@ -78,7 +78,7 @@ Use this exact format:
 ```markdown
 # People Knowledge
 
-> Last updated: YYYY-MM-DD | Earliest fact retained: YYYY-MM-DD | Sessions touched today: N
+> Last updated: YYYY-MM-DD | Earliest fact retained: YYYY-MM-DD | Sessions touched this run: N
 
 ## <Name> (<relationship/role>; seen in: <channels/sessions>)
 
@@ -102,4 +102,10 @@ Requirements:
 
 ## 6. Finish
 
-Call `dispatch({})` to end the turn. (The staging file at `{{WORKSPACE}}/.tmp/people-knowledge-input.txt` is overwritten on every run.) If there was no activity in the last 24h or no new signal, leave the existing file untouched and call `dispatch({})`.
+Mark this window as processed, whether or not you wrote the file:
+
+```
+exec: {{WORKSPACE}}/bin/nagobot recent-chat --cursor people-knowledge --commit
+```
+
+Then call `dispatch({})` to end the turn. (The staging file at `{{WORKSPACE}}/.tmp/people-knowledge-input.txt` is overwritten on every run.) If there was no activity since the last run or no new signal, leave the existing file untouched, commit, and call `dispatch({})`.
