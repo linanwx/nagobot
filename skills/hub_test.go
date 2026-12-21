@@ -265,3 +265,30 @@ func TestInstallSizeLimitExceeded(t *testing.T) {
 		t.Errorf("expected size limit error, got: %v", err)
 	}
 }
+
+func TestSearchOwnerStringOrObject(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"results":[
+			{"slug":"a","owner":"alice"},
+			{"slug":"b","owner":{"handle":"bob","displayName":"Bob"}},
+			{"slug":"c","owner":{"displayName":"Carol"}},
+			{"slug":"d","owner":null},
+			{"slug":"e","ownerName":"dave","owner":{"handle":"ignored"}}
+		]}`))
+	}))
+	defer srv.Close()
+
+	results, err := NewHubClient(srv.URL).Search("x", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"alice", "bob", "Carol", "", "dave"}
+	if len(results) != len(want) {
+		t.Fatalf("expected %d results, got %d", len(want), len(results))
+	}
+	for i, w := range want {
+		if results[i].Owner != w {
+			t.Errorf("result %d: owner = %q, want %q", i, results[i].Owner, w)
+		}
+	}
+}

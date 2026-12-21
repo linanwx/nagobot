@@ -49,13 +49,46 @@ func (r *searchResponse) entries() []skillEntry {
 }
 
 type skillEntry struct {
-	Slug        string `json:"slug"`
-	DisplayName string `json:"displayName"`
-	Name        string `json:"name"`
-	Summary     string `json:"summary"`
-	Description string `json:"description"`
-	OwnerName   string `json:"ownerName"`
-	Owner       string `json:"owner"`
+	Slug        string   `json:"slug"`
+	DisplayName string   `json:"displayName"`
+	Name        string   `json:"name"`
+	Summary     string   `json:"summary"`
+	Description string   `json:"description"`
+	OwnerName   string   `json:"ownerName"`
+	Owner       hubOwner `json:"owner"`
+}
+
+// hubOwner accepts the owner field as either a plain string or an object
+// (ClawHub now returns an object). For an object, the first non-empty of
+// handle, username, login, displayName, name is used.
+type hubOwner string
+
+func (o *hubOwner) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*o = hubOwner(s)
+		return nil
+	}
+	var obj struct {
+		Handle      string `json:"handle"`
+		Username    string `json:"username"`
+		Login       string `json:"login"`
+		DisplayName string `json:"displayName"`
+		Name        string `json:"name"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		// null, numbers or anything else: no owner, but never fail the search.
+		*o = ""
+		return nil
+	}
+	for _, v := range []string{obj.Handle, obj.Username, obj.Login, obj.DisplayName, obj.Name} {
+		if v != "" {
+			*o = hubOwner(v)
+			return nil
+		}
+	}
+	*o = ""
+	return nil
 }
 
 func (e *skillEntry) effectiveName() string {
@@ -79,7 +112,7 @@ func (e *skillEntry) effectiveOwner() string {
 	if e.OwnerName != "" {
 		return e.OwnerName
 	}
-	return e.Owner
+	return string(e.Owner)
 }
 
 // --- Public types ---
