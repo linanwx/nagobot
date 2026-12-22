@@ -34,7 +34,7 @@ ARG BINARY_SOURCE=source
 
 # --platform=$BUILDPLATFORM: the Go build always runs on the runner's native
 # arch and CROSS-compiles to $TARGETARCH, never under emulation.
-FROM --platform=$BUILDPLATFORM golang:1.25 AS build-source
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build-source
 ARG VERSION=dev
 ARG TARGETOS TARGETARCH
 WORKDIR /src
@@ -68,7 +68,7 @@ RUN pip install --no-cache-dir \
 # hand-installed its own node into the data volume to get around it.
 # Installing into /usr/local also means PATH resolves it ahead of any leftover
 # /usr/bin/node, so there is one node in the image and no version roulette.
-ENV NODE_VERSION=22.23.2
+ENV NODE_VERSION=24.24.0
 RUN set -eux; \
     case "$TARGETARCH" in \
       amd64) NODE_ARCH=x64 ;; \
@@ -97,7 +97,7 @@ RUN set -eux; \
 #      that the next image upgrade discards.
 #
 # The CLI version is pinned rather than tracking @latest because a playwright
-# release binds to one exact chromium build (1.63 -> chromium-1237). An
+# release binds to one exact chromium build (1.67 -> chromium-1259). An
 # unpinned upgrade would leave the image's browser unusable and silently pull a
 # new one at runtime, back into the throwaway layer. third-party-skill-setup
 # therefore tells the agent to USE what is here, not to install or upgrade it.
@@ -105,7 +105,7 @@ RUN set -eux; \
 # NO_UPDATE_NOTIFIER silences the CLI's once-a-day "Update available … Run
 # `npm install -g @playwright/cli@latest`" banner. It lands in the exec output
 # the model reads, and following it is exactly the upgrade described above.
-ENV PLAYWRIGHT_CLI_VERSION=0.1.18 \
+ENV PLAYWRIGHT_CLI_VERSION=0.1.27 \
     PLAYWRIGHT_BROWSERS_PATH=/usr/local/ms-playwright \
     NO_UPDATE_NOTIFIER=1
 RUN set -eux; \
