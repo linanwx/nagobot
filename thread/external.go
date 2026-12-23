@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -785,7 +786,10 @@ func (t *Thread) externalExecutorsGuide() string {
 	if len(after) > 0 {
 		parts = append(parts, strings.Join(after, ", ")+" receives it after turn_ended")
 	}
-	return strings.TrimSpace(promptExternalGuide.Render(prompts.Vars{"STEERING": strings.Join(parts, "; ") + "."}))
+	return strings.TrimSpace(promptExternalGuide.Render(prompts.Vars{
+		"STEERING":       strings.Join(parts, "; ") + ".",
+		"MAX_CONCURRENT": strconv.Itoa(ecfg.MaxConcurrentOrDefault()),
+	}))
 }
 
 // AvailableExecutors implements tools.DispatchHost.
