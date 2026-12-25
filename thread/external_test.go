@@ -419,13 +419,14 @@ func TestExternalTurnSteersMidTurn(t *testing.T) {
 
 func TestExternalExecutorsGuideOnlyWhereUsable(t *testing.T) {
 	f := newExternalFixture(t)
+	f.ecfg.MaxConcurrent = 3
 	f.ecfg.Executors["cc"] = config.ExecutorSpec{Driver: config.DriverClaudeCLI, Command: "claude"}
 	f.ecfg.Executors["cx"] = config.ExecutorSpec{Driver: config.DriverCodexApp, Command: "codex"}
 	if g := f.thread("discord:group").externalExecutorsGuide(); g != "" {
 		t.Fatalf("group chat got the guide: %q", g)
 	}
 	g := f.thread("discord:owner").externalExecutorsGuide()
-	for _, want := range []string{"## External executors", "cx takes it mid-turn", "fake stops its current step", "cc receives it after turn_ended"} {
+	for _, want := range []string{"## External executors", "cx takes it mid-turn", "fake stops its current step", "cc receives it after turn_ended", "at most 3 external executor children"} {
 		if !strings.Contains(g, want) {
 			t.Fatalf("guide missing %q:\n%s", want, g)
 		}
