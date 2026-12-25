@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -60,8 +61,8 @@ func TestBrowserHeadersMatchProfileVersion(t *testing.T) {
 	for _, h := range browserHeaders {
 		headers[h[0]] = h[1]
 	}
-	if want := "Chrome/" + major + "."; !strings.Contains(headers["user-agent"], want) {
-		t.Errorf("user-agent %q does not contain %q", headers["user-agent"], want)
+	if want := "Chrome/" + major + "."; !strings.Contains(headers["User-Agent"], want) {
+		t.Errorf("user-agent %q does not contain %q", headers["User-Agent"], want)
 	}
 	if want := fmt.Sprintf(`"Google Chrome";v="%s"`, major); !strings.Contains(headers["sec-ch-ua"], want) {
 		t.Errorf("sec-ch-ua %q does not contain %q", headers["sec-ch-ua"], want)
@@ -86,5 +87,43 @@ func TestBrowserGetDecompresses(t *testing.T) {
 	got, err := (&DirectFetchProvider{}).Fetch(context.Background(), srv.URL)
 	if err != nil || got != "<p>hello</p>" {
 		t.Fatalf("Fetch = %q, %v", got, err)
+	}
+}
+
+// Over HTTP/1.1 header order and casing are visible to the site, and the order
+// has to be asked for: left alone, the client puts Host last.
+func TestBrowserGetHeadersOnTheWire(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	request := make(chan string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 8192)
+		n, _ := conn.Read(buf)
+		request <- string(buf[:n])
+		io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok")
+	}()
+
+	if _, err := (&DirectFetchProvider{}).Fetch(context.Background(), "http://"+ln.Addr().String()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Host"}
+	for _, h := range browserHeaders {
+		want = append(want, h[0])
+	}
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(<-request), "\r\n")[1:] {
+		name, _, _ := strings.Cut(line, ":")
+		got = append(got, name)
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("headers on the wire:\n got %v\nwant %v", got, want)
 	}
 }
