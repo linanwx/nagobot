@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 
 	fhttp "github.com/bogdanfinn/fhttp"
 	tlsclient "github.com/bogdanfinn/tls-client"
@@ -16,21 +17,21 @@ import (
 var browserProfile = profiles.Chrome_154
 
 // browserHeaders are what Chrome sends when a person opens a link, in Chrome's
-// order.
+// order and casing. HTTP/1.1 puts the casing on the wire; HTTP/2 lowercases it.
 var browserHeaders = [][2]string{
 	{"sec-ch-ua", `"Chromium";v="154", "Google Chrome";v="154", "Not A(Brand";v="99"`},
 	{"sec-ch-ua-mobile", "?0"},
 	{"sec-ch-ua-platform", `"macOS"`},
-	{"upgrade-insecure-requests", "1"},
-	{"user-agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"},
-	{"accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"},
-	{"sec-fetch-site", "none"},
-	{"sec-fetch-mode", "navigate"},
-	{"sec-fetch-user", "?1"},
-	{"sec-fetch-dest", "document"},
-	{"accept-encoding", "gzip, deflate, br, zstd"},
-	{"accept-language", "en-US,en;q=0.9"},
-	{"priority", "u=0, i"},
+	{"Upgrade-Insecure-Requests", "1"},
+	{"User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"},
+	{"Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"},
+	{"Sec-Fetch-Site", "none"},
+	{"Sec-Fetch-Mode", "navigate"},
+	{"Sec-Fetch-User", "?1"},
+	{"Sec-Fetch-Dest", "document"},
+	{"Accept-Encoding", "gzip, deflate, br, zstd"},
+	{"Accept-Language", "en-US,en;q=0.9"},
+	{"Priority", "u=0, i"},
 }
 
 // browserGet fetches rawURL with Chrome's TLS and HTTP/2 fingerprint instead of
@@ -41,10 +42,12 @@ func browserGet(ctx context.Context, rawURL string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	order := []string{"host"} // unlisted headers, Host included, go last
 	for _, h := range browserHeaders {
-		req.Header.Set(h[0], h[1])
-		req.Header[fhttp.HeaderOrderKey] = append(req.Header[fhttp.HeaderOrderKey], h[0])
+		req.Header[h[0]] = []string{h[1]} // Set would recase sec-ch-ua
+		order = append(order, strings.ToLower(h[0]))
 	}
+	req.Header[fhttp.HeaderOrderKey] = order
 
 	opts := []tlsclient.HttpClientOption{
 		tlsclient.WithClientProfile(browserProfile),
