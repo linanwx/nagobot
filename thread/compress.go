@@ -16,9 +16,8 @@ import (
 )
 
 const (
-	compressKeepAssistants = 3    // protect last N assistant turns
-	softTrimHeadRunes      = 1500 // runes kept from start of result
-	softTrimTailRunes      = 1500 // runes kept from end of result
+	softTrimHeadRunes = 1500 // runes kept from start of result
+	softTrimTailRunes = 1500 // runes kept from end of result
 
 	// toolCompressMinBytes: tool results shorter than this are never compressed.
 	// The header-only stub is ~120-130 bytes, and an empty result (no grep
@@ -108,7 +107,7 @@ func (m *Manager) tryTier1Compress(sessionKey string) {
 		return
 	}
 
-	modified, newMessages := compressTier1(sess.Messages, compressKeepAssistants)
+	modified, newMessages := CompressTier1(sess.Messages)
 	if !modified {
 		return
 	}
@@ -228,34 +227,17 @@ func (m *Manager) tryAICompress(sessionKey string, tier3 bool) {
 	)
 }
 
-// CompressTier1 applies Tier 1 with the standard protection window. Used by
-// the compress-session command so the tail it keeps is Tier 1 processed.
-func CompressTier1(messages []provider.Message) (bool, []provider.Message) {
-	return compressTier1(messages, compressKeepAssistants)
-}
-
-// compressTier1 performs unified mechanical compression on all message types.
+// CompressTier1 performs unified mechanical compression on all message types,
+// the newest ones included: it only runs on a cold cache or inside
+// compress-session, and the originals stay in the session file.
 // Results are always written to Compressed; Content is never modified.
 // Always recomputes from original Content (idempotent — same Content → same Compressed).
-func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, []provider.Message) {
-	// Find protection boundary: walk backward, count assistant turns.
-	protectFrom := len(messages)
-	assistantsSeen := 0
-	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].Role == "assistant" {
-			assistantsSeen++
-			if assistantsSeen >= keepLastAssistants {
-				protectFrom = i
-				break
-			}
-		}
-	}
-
+func CompressTier1(messages []provider.Message) (bool, []provider.Message) {
 	modified := false
 	result := make([]provider.Message, len(messages))
 	copy(result, messages)
 
-	for i := 0; i < protectFrom; i++ {
+	for i := range result {
 		m := &result[i]
 
 		// Skip messages marked as no-trim (e.g. compression summary tool results).
@@ -288,8 +270,7 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 		}
 	}
 
-	// Mark all reasoning for send-time exclusion (original data preserved),
-	// the protection window included.
+	// Mark all reasoning for send-time exclusion (original data preserved).
 	for i := range result {
 		m := &result[i]
 		if m.Role == "assistant" && !m.ReasoningTrimmed &&
@@ -300,7 +281,6 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 	}
 
 	// Mark entire silent heartbeat/progress turns for send-time removal.
-	// Independent of protectFrom — heartbeat noise is never worth protecting.
 	// Not time-gated inside markHeartbeatTurns; it runs whenever Tier 1 does.
 	if markHeartbeatTurns(result) {
 		modified = true
@@ -313,7 +293,7 @@ func compressTier1(messages []provider.Message, keepLastAssistants int) (bool, [
 // collapsed to markers. A cron turn uses the heartbeat rule: trimmed when it
 // ended with dispatch({}) and delivered nothing.
 // A "turn" = user message + all subsequent assistant/tool messages until next user msg.
-// No protectFrom boundary and no age gate of its own: every qualifying turn is
+// No age gate of its own: every qualifying turn is
 // trimmed on the next Tier 1 run, since users never see them and leaving them
 // risks the AI treating user messages as responses to heartbeat actions. Tier 1
 // itself only runs after tier1IdleMin of idleness, so during a live
@@ -330,7 +310,7 @@ func markHeartbeatTurns(messages []provider.Message) bool {
 		}
 
 		// Heartbeat, progress and cron turns are trimmed immediately (no
-		// protectFrom boundary, no time gate) when they reached nobody.
+		// time gate) when they reached nobody.
 		source := messages[i].Source
 		trimType := ""
 		switch {
