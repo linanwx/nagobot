@@ -139,6 +139,44 @@ RUN mkdir -p /root/.playwright && printf '%s\n' \
     '  }' \
     '}' > /root/.playwright/cli.config.json
 
+# Camoucat (formerly Camoufox): an anti-detect Firefox for pages that block
+# playwright-cli's chromium. The camoucat skill is what uses it. It gets its own
+# venv because it needs playwright <1.63 and must not touch the system
+# packages. The layer sits above the executor CLIs, which are re-pinned weekly,
+# so that a re-pin does not make every deployment pull this layer again: it is
+# ~3GB, 2GB of it the fonts of the operating systems the browser can claim.
+#
+# The pip package pairs with exactly one browser build (its browser-pin.json),
+# so version, URLs and sha256 move together; the grep fails the build when they
+# do not. `camoucat fetch` is not used: it asks the GitHub API, whose anonymous
+# rate limit is shared by everything on a CI runner's IP. fpgen's model is
+# otherwise downloaded on first launch, into the throwaway layer.
+ARG CAMOUCAT_URL_AMD64=https://github.com/daijro/camoucat/releases/download/v159.0-beta.48/camoucat-159.0-beta.48-lin.x86_64.zip \
+    CAMOUCAT_SHA256_AMD64=712e6b1c7485e040ac12b37444730c59623b79276260b99bb7c77295ac6d170b \
+    CAMOUCAT_URL_ARM64=https://github.com/daijro/camoucat/releases/download/v159.0-beta.48/camoucat-159.0-beta.48-lin.arm64.zip \
+    CAMOUCAT_SHA256_ARM64=c3e1fb4aa9106180140fdda723c061e6f193aee0ad8a07e5f27000ede421955a
+ENV CAMOUCAT_VERSION=0.5.12 \
+    CAMOUCAT_BROWSER_VERSION=159.0-beta.48 \
+    CAMOUCAT_EXECUTABLE_PATH=/opt/camoucat/browser/camoucat-bin \
+    CAMOUCAT_TELEMETRY=0
+RUN set -eux; \
+    case "$TARGETARCH" in \
+      amd64) CAMOUCAT_URL="$CAMOUCAT_URL_AMD64"; CAMOUCAT_SHA="$CAMOUCAT_SHA256_AMD64" ;; \
+      arm64) CAMOUCAT_URL="$CAMOUCAT_URL_ARM64"; CAMOUCAT_SHA="$CAMOUCAT_SHA256_ARM64" ;; \
+      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    python -m venv /opt/camoucat; \
+    /opt/camoucat/bin/pip install --no-cache-dir "camoucat==${CAMOUCAT_VERSION}"; \
+    grep -F "\"v${CAMOUCAT_BROWSER_VERSION}\"" /opt/camoucat/lib/python3*/site-packages/camoucore/camoucat/browser-pin.json; \
+    /opt/camoucat/bin/python -c "from camoucore.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()"; \
+    curl -fsSL "$CAMOUCAT_URL" -o /tmp/camoucat.zip; \
+    echo "${CAMOUCAT_SHA}  /tmp/camoucat.zip" | sha256sum -c -; \
+    unzip -q /tmp/camoucat.zip -d /opt/camoucat/browser; \
+    rm /tmp/camoucat.zip; \
+    apt-get update; \
+    /opt/camoucat/bin/playwright install-deps firefox; \
+    rm -rf /var/lib/apt/lists/*
+
 # External executors: the owner's membership agent CLIs, which a dispatched
 # subagent can run in (`executors:` in config.yaml). Baked into the image
 # layer for the same reason as the browser stack: installed above the
