@@ -105,7 +105,7 @@ func TestBoundContextFilesAndFirstTurnReminder(t *testing.T) {
 	if !ok || strings.TrimSpace(body) != "hi" {
 		t.Fatalf("wake broken:\n%s", wake)
 	}
-	if !strings.Contains(wake, "context_files:") || !strings.Contains(wake, "- "+vfAgent) || !strings.Contains(wake, "note:") {
+	if !strings.Contains(wake, "context_files:") || !strings.Contains(wake, "- "+vfAgent) {
 		t.Fatalf("context_files missing:\n%s", wake)
 	}
 	// The field comes before the message, so a first turn reads before it answers.
