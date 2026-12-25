@@ -61,7 +61,7 @@ playwright-cli -s=<task> close
 - `use_skill("playwright-cli")` has the full command list (tabs, cookies, network, waiting on dialogs) if you need more than the above.
 - Never type credentials or personal data into a site, and never submit a form that books, buys, sends or registers anything. Reading is your job; acting is not.
 
-If even the browser cannot get through (captcha, login wall), say so in the report and stop trying that site.
+If the site blocks the browser (403, captcha), try `use_skill("camoucat")`. If that cannot get through either, or there is a login wall, say so in the report and stop trying that site.
 
 ## 4. Judge what you found
 
