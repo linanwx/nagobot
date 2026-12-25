@@ -14,7 +14,7 @@ import (
 )
 
 // compress-session applies Tier 1 before keeping the tail, so the kept
-// messages outside Tier 1's protection window arrive already processed.
+// messages arrive already processed.
 func TestCompressSessionAppliesTier1(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "sessions", "cli")
