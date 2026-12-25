@@ -15,10 +15,9 @@ import (
 )
 
 var (
-	promptBootstrap        = prompts.Declare("headers/bootstrap", prompts.OneLine())
-	promptWakeContextFiles = prompts.Declare("wake/context-files", prompts.OneLine())
-	promptHeaderWakeSrc    = prompts.Declare("headers/wake-sources", prompts.OneLine())
-	promptHeaderSessInfo   = prompts.Declare("headers/session-info", prompts.OneLine())
+	promptBootstrap      = prompts.Declare("headers/bootstrap", prompts.OneLine())
+	promptHeaderWakeSrc  = prompts.Declare("headers/wake-sources", prompts.OneLine())
+	promptHeaderSessInfo = prompts.Declare("headers/session-info", prompts.OneLine())
 )
 
 // Virtual context files. Each renders the same text the injected layout puts
@@ -59,7 +58,7 @@ func (t *Thread) fileContextMode() bool {
 	return true
 }
 
-// turnPrompt is the system prompt the model receives this turn: one identity
+// turnPrompt is the system prompt the model receives this turn: the bootstrap
 // line in file-context mode, the injected layout otherwise.
 func (t *Thread) turnPrompt(fileMode bool) agent.Prompt {
 	if fileMode {
@@ -205,7 +204,6 @@ func sessionKind(key string) string {
 
 // contextFilesField is the wake's context_files value.
 type contextFilesField struct {
-	Note    string   `yaml:"note"`
 	Unread  []string `yaml:"unread,omitempty"`
 	Changed []string `yaml:"changed,omitempty"`
 }
@@ -221,7 +219,7 @@ func withContextFiles(payload string, stale []ctxfiles.Entry) string {
 	if !ok {
 		return payload
 	}
-	field := contextFilesField{Note: promptWakeContextFiles.Text()}
+	field := contextFilesField{}
 	for _, e := range stale {
 		if e.State == "changed" {
 			field.Changed = append(field.Changed, e.Path)
