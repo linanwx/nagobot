@@ -32,7 +32,7 @@ import (
 // threads can fetch at once.
 const webFetchMaxExtractBytes = 8 << 20
 
-// ReadabilityFetchProvider fetches pages with HTTP GET, extracts main content
+// ReadabilityFetchProvider fetches pages with browserGet, extracts main content
 // via go-readability, and converts to Markdown via html-to-markdown.
 type ReadabilityFetchProvider struct{}
 
@@ -42,15 +42,7 @@ func (p *ReadabilityFetchProvider) Available() bool         { return true }
 func (p *ReadabilityFetchProvider) ReturnsMarkdown() bool   { return true }
 
 func (p *ReadabilityFetchProvider) Fetch(ctx context.Context, rawURL string) (string, error) {
-	client := &http.Client{Timeout: webFetchHTTPTimeout}
-	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-
-	resp, err := client.Do(req)
+	resp, err := browserGet(ctx, rawURL)
 	if err != nil {
 		return "", err
 	}
