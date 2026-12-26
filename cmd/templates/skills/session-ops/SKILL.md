@@ -17,7 +17,7 @@ exec: {{WORKSPACE}}/bin/nagobot list-sessions [--days N] [--user-only] [--change
 - `--days N`: Only show sessions active within N days (default: 2)
 - `--user-only`: Exclude `cron:*` and `:threads:` sessions (only real user sessions)
 - `--changed-only`: Exclude sessions with `changed_since_summary=false` or `message_count=0`
-- `--fields f1,f2,...`: Only include specified fields per session (e.g. `key,is_running,has_heartbeat`)
+- `--fields f1,f2,...`: Only include specified fields per session (e.g. `key,is_running,summary`)
 
 Output: JSON with fields per session:
 - `key`: Session identifier (e.g. `telegram:12345`, `cli`)
@@ -28,7 +28,6 @@ Output: JSON with fields per session:
 - `summary_at`: When summary was last written
 - `changed_since_summary`: `true` if session has new activity since last summary
 - `is_running`: Whether the session's thread is currently executing (only populated via RPC)
-- `has_heartbeat`: Whether the session has a non-empty `heartbeat.md`
 - `last_user_active_at`: Timestamp of last message from a real user channel (null if no user activity)
 
 Also includes `filter`, `total_sessions`, `shown_sessions` metadata.
@@ -267,7 +266,7 @@ Two things make this a SEPARATE call, not a widened one:
   under plain `grep`, whose `--include` has no brace expansion — silently, with
   no error, which reads exactly like "the fact was never recorded". Do not try
   to fold the two searches into one glob. Widening to `*.md` is the other wrong
-  fix: it drags in `heartbeat.md`, `dream.md`, `file-track.md` and every pin.
+  fix: it drags in `dream.md`, `file-track.md` and every pin.
 - **`USER.md` carries no `summary:` frontmatter**, so the global index sweep
   above cannot point at it. It is cheap to sweep directly instead — one file per
   session, a few dozen files, versus 100+ dated memory files.

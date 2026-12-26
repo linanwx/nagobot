@@ -14,11 +14,10 @@ import (
 
 // Per-session section key constants. Used in agent frontmatter and thread/run.go Set() calls.
 const (
-	SectionUserMemory      = "user_memory_section"
-	SectionHeartbeatPrompt = "heartbeat_prompt_section"
-	SectionMemoryIndex     = "memory_index_section"
-	SectionClarify         = "clarify_section"
-	SectionFileTrack       = "file_track_section"
+	SectionUserMemory  = "user_memory_section"
+	SectionMemoryIndex = "memory_index_section"
+	SectionClarify     = "clarify_section"
+	SectionFileTrack   = "file_track_section"
 )
 
 // headingLevel returns the ATX heading level (1-6) of a markdown line, or 0 if not a heading.

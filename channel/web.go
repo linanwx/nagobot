@@ -1062,7 +1062,6 @@ type sessionListEntry struct {
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	MessageCount int       `json:"message_count"`
-	HasHeartbeat bool      `json:"has_heartbeat,omitempty"`
 	Summary      string    `json:"summary,omitempty"`
 	// Archived sessions are still listed — the client hides them behind a
 	// filter that can be switched back on without another round trip.
@@ -1093,24 +1092,10 @@ func (w *WebChannel) handleSessions(rw http.ResponseWriter, r *http.Request) {
 		lineCount := countLines(path)
 		updatedAt, _ := session.ReadUpdatedAt(path)
 
-		// Check for heartbeat.md — only for non-cron/thread sessions active within 2 days.
-		hasHB := false
-		isCronOrThread := strings.HasPrefix(key, "cron:") || strings.Contains(key, ":threads:")
-		if !isCronOrThread {
-			hbPath := filepath.Join(filepath.Dir(path), "heartbeat.md")
-			hbCutoff := time.Now().AddDate(0, 0, -2)
-			if updatedAt.After(hbCutoff) {
-				if fi, err := os.Stat(hbPath); err == nil && fi.Size() > 0 {
-					hasHB = true
-				}
-			}
-		}
-
 		entry := sessionListEntry{
 			Key:          key,
 			UpdatedAt:    updatedAt,
 			MessageCount: lineCount,
-			HasHeartbeat: hasHB,
 			Archived:     archived[key],
 		}
 		if s, ok := summaries[key]; ok {

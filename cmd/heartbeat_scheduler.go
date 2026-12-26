@@ -385,11 +385,10 @@ func (s *heartbeatScheduler) maybeFirePulse(key string, now time.Time, lastActiv
 
 // hbStatusEntry represents one session's heartbeat status.
 type hbStatusEntry struct {
-	Key          string `json:"key"`
-	LastActive   string `json:"last_active"`
-	NextPulse    string `json:"next_pulse"`
-	Status       string `json:"status"`
-	HasHeartbeat bool   `json:"has_heartbeat"`
+	Key        string `json:"key"`
+	LastActive string `json:"last_active"`
+	NextPulse  string `json:"next_pulse"`
+	Status     string `json:"status"`
 	// Roster is the next few pulses and the task each would run if it fired
 	// right then, e.g. "p4 04:12 reflect". Predicted with the same
 	// selectHeartbeatTask the scan path uses, so an empty roster is a real
@@ -477,9 +476,8 @@ func (s *heartbeatScheduler) Status() []hbStatusEntry {
 		}
 
 		e := hbStatusEntry{
-			Key:          se.Key,
-			LastActive:   lastActive.Local().Format("15:04"),
-			HasHeartbeat: se.HasHeartbeat,
+			Key:        se.Key,
+			LastActive: lastActive.Local().Format("15:04"),
 		}
 
 		if now.Sub(lastActive) > hbActivityWindow {
@@ -592,7 +590,6 @@ func (s *heartbeatScheduler) sessionSummary(key string) string {
 const noSessionSummary = "(none on record — this session has never had a summary; write one)"
 
 // buildHeartbeatMessage constructs a heartbeat system message.
-// heartbeat.md content is already in the system prompt via heartbeat_prompt_section — no need to duplicate here.
 //
 // sessionSummary is carried ONLY on a dream pulse, and only because the dream
 // decides whether to rewrite it. It duplicates a row the system prompt already

@@ -34,7 +34,7 @@ func init() {
 	listSessionsCmd.Flags().IntVar(&listSessionsDays, "days", 2, "Only show sessions active within N days")
 	listSessionsCmd.Flags().BoolVar(&listSessionsUserOnly, "user-only", false, "Exclude cron:*, :threads:, and sessions without user activity")
 	listSessionsCmd.Flags().BoolVar(&listSessionsChangedOnly, "changed-only", false, "Exclude sessions with changed_since_summary=false or message_count=0")
-	listSessionsCmd.Flags().StringVar(&listSessionsFields, "fields", "", "Comma-separated list of fields to include (e.g. key,is_running,has_heartbeat)")
+	listSessionsCmd.Flags().StringVar(&listSessionsFields, "fields", "", "Comma-separated list of fields to include (e.g. key,is_running,summary)")
 	listSessionsCmd.Flags().BoolVar(&listSessionsNeedSummary, "need-summary", false, "Smart filter: only sessions that need a summary update (implies --changed-only, minimal fields)")
 	rootCmd.AddCommand(listSessionsCmd)
 }
@@ -50,7 +50,6 @@ type sessionEntry struct {
 	SummaryAt           string `json:"summary_at,omitempty"`
 	ChangedSinceSummary bool   `json:"changed_since_summary"`
 	IsRunning           bool    `json:"is_running"`
-	HasHeartbeat        bool    `json:"has_heartbeat"`
 	LastUserActiveAt    *string `json:"last_user_active_at"`
 }
 
@@ -202,13 +201,6 @@ func collectSessions(cfg *config.Config, opts listSessionsOpts) (*listSessionsOu
 			tzSource = "configured"
 		}
 
-		// Check for non-empty heartbeat file in the session directory.
-		sessionDir := filepath.Dir(path)
-		hasHeartbeat := false
-		if data, readErr := os.ReadFile(filepath.Join(sessionDir, "heartbeat.md")); readErr == nil {
-			hasHeartbeat = len(strings.TrimSpace(string(data))) > 0
-		}
-
 		// Scan backwards for the last real-user message.
 		var lastUserActiveAt *string
 		for i := len(s.Messages) - 1; i >= 0; i-- {
@@ -230,7 +222,6 @@ func collectSessions(cfg *config.Config, opts listSessionsOpts) (*listSessionsOu
 			UpdatedAt:        updatedAt.Format(time.RFC3339),
 			MessageCount:     len(s.Messages),
 			TotalMessages:    msgCounts[key],
-			HasHeartbeat:     hasHeartbeat,
 			LastUserActiveAt: lastUserActiveAt,
 		}
 
