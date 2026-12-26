@@ -25,6 +25,10 @@ const (
 // rather than by its cron expression alone (see channel.CronChannel).
 const PeopleKnowledgeJobID = "people-knowledge"
 
+// WorldKnowledgeJobID names the built-in job that is skipped while its output
+// file is fresh (see channel.CronChannel).
+const WorldKnowledgeJobID = "world-knowledge"
+
 // defaultCronSeeds returns the built-in cron jobs that are always force-merged into config.
 func defaultCronSeeds() []cronpkg.Job {
 	return []cronpkg.Job{
@@ -38,7 +42,7 @@ func defaultCronSeeds() []cronpkg.Job {
 		// own memory/ backlog, so the summary is written by the session that owns
 		// the conversation instead of by one global cron.
 		{
-			ID:    "world-knowledge",
+			ID:    WorldKnowledgeJobID,
 			Expr:  "0 0 * * *",
 			Task:  `You must call use_skill("world-knowledge-updater") and follow its instructions. use_skill function can not skip.`,
 			Agent: "world-knowledge",
