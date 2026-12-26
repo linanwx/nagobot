@@ -146,13 +146,15 @@ func TestReflectRunsOncePerQuietPeriod(t *testing.T) {
 	}
 }
 
-// Below both floors nothing runs, which is what keeps the overwhelming majority
-// of pulses free of any LLM call.
+// Once reflect has run for the quiet period, daytime pulses run nothing, which
+// is what keeps the overwhelming majority of pulses free of any LLM call.
 func TestMostPulsesSelectNothing(t *testing.T) {
 	noon := time.Date(2026, 5, 31, 12, 0, 0, 0, time.Local)
-	for _, idx := range []int{1, 2, 3} {
+	lastActive := noon.Add(-2 * time.Hour)
+	fired := []firedRecord{{Task: hbTaskReflect, At: lastActive.Add(hbQuietMin), Pulse: 1, Epoch: lastActive}}
+	for _, idx := range []int{2, 3, 4} {
 		p := pulseState{SessionKey: "k", Index: idx, Now: noon, Trigger: noon,
-			LastActive: noon.Add(-2 * time.Hour), Loc: time.Local}
+			LastActive: lastActive, Fired: fired, Loc: time.Local}
 		if got := selectHeartbeatTask(p); got != "" {
 			t.Errorf("daytime pulse %d selected %q, want nothing", idx, got)
 		}

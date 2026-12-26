@@ -1,10 +1,10 @@
 ---
 name: session-reflect
-description: Background reflection triggered automatically at the 4-hour quiet mark (updates USER.md rules and session material/method files) — never call directly.
+description: Background reflection triggered automatically after 15 minutes of quiet (updates USER.md rules and session material/method files) — never call directly.
 ---
 # Session Reflect
 
-Review the conversation history and extract learnings. This runs in the background after the user has been quiet for ~4 hours.
+Review the conversation history and extract learnings. This runs in the background after the user has been quiet for ~15 minutes.
 
 Learnings have two destinations, and picking the right one is part of the job: **standing rules** go into USER.md, **material** goes into its own file in the session directory (step 5).
 

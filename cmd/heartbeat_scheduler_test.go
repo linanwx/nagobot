@@ -649,30 +649,28 @@ func TestGrowingIntervals(t *testing.T) {
 	}
 }
 
-// TestReflectPulseLandsAt4h pins hbReflectPulse to the wall-clock offset it is
-// meant to represent: session-reflect must fire only after the user has been
-// quiet for a full 4h00m, not at the 1h lull it used to fire at. The pulse index
+// TestReflectPulseLandsAt15m pins hbReflectMinPulse to the wall-clock offset it
+// is meant to represent: session-reflect fires after 15m of quiet, before Tier 1
+// and Tier 2 compression (60m idle) drop what it reflects on. The pulse index
 // alone is meaningless — it is a function of hbQuietMin/hbPulseInterval/
-// hbPulseGrowth, so tuning any of those silently moves reflect to a different
-// hour unless this test catches it.
-func TestReflectPulseLandsAt4h(t *testing.T) {
+// hbPulseGrowth, so tuning any of those silently moves reflect unless this test
+// catches it.
+func TestReflectPulseLandsAt15m(t *testing.T) {
 	lastActive := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 
-	if _, _, idx := latestDueTrigger(lastActive, lastActive.Add(4*time.Hour)); idx != hbReflectMinPulse {
-		t.Errorf("at +4h00m: pulseIndex = %d, want hbReflectMinPulse (%d)", idx, hbReflectMinPulse)
+	if _, _, idx := latestDueTrigger(lastActive, lastActive.Add(15*time.Minute)); idx != hbReflectMinPulse {
+		t.Errorf("at +15m: pulseIndex = %d, want hbReflectMinPulse (%d)", idx, hbReflectMinPulse)
 	}
 
-	// One minute earlier we are still on the previous pulse — reflect must not fire yet.
-	if _, _, idx := latestDueTrigger(lastActive, lastActive.Add(4*time.Hour-time.Minute)); idx >= hbReflectMinPulse {
-		t.Errorf("at +3h59m: pulseIndex = %d, must be < hbReflectMinPulse (%d)", idx, hbReflectMinPulse)
+	// One minute earlier no pulse is due yet — reflect must not fire.
+	if _, _, idx := latestDueTrigger(lastActive, lastActive.Add(14*time.Minute)); idx >= hbReflectMinPulse {
+		t.Errorf("at +14m: pulseIndex = %d, must be < hbReflectMinPulse (%d)", idx, hbReflectMinPulse)
 	}
 
 	// The pulse index counts *continuous quiet*, so it resets whenever the user
-	// speaks. A user who talks every 2h can never reach hbReflectMinPulse — that
-	// is intended, and it is why the pulse index cannot express a time-based
-	// cooldown (which is exactly why dream is scheduled by the clock instead).
-	if _, _, idx := latestDueTrigger(lastActive.Add(2*time.Hour), lastActive.Add(4*time.Hour)); idx >= hbReflectMinPulse {
-		t.Errorf("user spoke at +2h: pulseIndex = %d, want < hbReflectMinPulse (%d)", idx, hbReflectMinPulse)
+	// speaks. A user who speaks every 10m never reaches hbReflectMinPulse.
+	if _, _, idx := latestDueTrigger(lastActive.Add(2*time.Hour), lastActive.Add(2*time.Hour+10*time.Minute)); idx >= hbReflectMinPulse {
+		t.Errorf("user spoke 10m ago: pulseIndex = %d, want < hbReflectMinPulse (%d)", idx, hbReflectMinPulse)
 	}
 }
 
