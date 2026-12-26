@@ -825,7 +825,7 @@ Load-bearing details:
 
   **`world-knowledge` is skipped while its file is fresh.** The seed fires every midnight, and `CronChannel.shouldSkipJob` drops the fire without waking a model unless `system/world_knowledge.md` was last modified at least 3 calendar days ago (`worldKnowledgeMaxAgeDays`) or is missing. A run that wrote nothing leaves the file old, so the next midnight tries again.
 
-  **`people-knowledge` is triggered by idleness.** Its seed ticks every minute, and `CronChannel.shouldSkipJob` lets a tick run the job only when the previous run started at least 4 hours ago (`peopleKnowledgeCooldown`) and no real user has written in any session for 15 minutes (`peopleKnowledgeIdle`). System wakes do not count as user messages. The start time is persisted in `system/people-knowledge-last-run.json`, so a restart keeps the cooldown. The 24h gate above still applies.
+  **`people-knowledge` is triggered by idleness.** Its seed ticks every minute, and `CronChannel.shouldSkipJob` lets a tick run the job only when the previous run started at least 4 hours ago (`peopleKnowledgeCooldown`) and no real user has written in any session for 15 minutes (`peopleKnowledgeIdle`), and the last real user message is newer than the previous run's start. System wakes do not count as user messages. The start time is persisted in `system/people-knowledge-last-run.json`, so a restart keeps the cooldown. The 24h gate above still applies.
 
 ### Memory summaries moved from one global cron into each session's dream
 

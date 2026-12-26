@@ -126,6 +126,8 @@ func TestPeopleKnowledgeRunsAfterCooldownWhenIdle(t *testing.T) {
 	}{
 		{"never ran, idle", time.Time{}, ago(16 * time.Minute), false},
 		{"cooled down, idle", ago(4*time.Hour + time.Minute), ago(16 * time.Minute), false},
+		{"cooled down, no message since the last run", ago(5 * time.Hour), ago(6 * time.Hour), true},
+		{"cooled down, message since the last run", ago(5 * time.Hour), ago(3 * time.Hour), false},
 		{"cooled down, user wrote recently", ago(4*time.Hour + time.Minute), ago(14 * time.Minute), true},
 		{"long overdue, user wrote recently", ago(20 * time.Hour), ago(time.Minute), true},
 		{"cooling down, idle", ago(4*time.Hour - time.Minute), ago(3 * time.Hour), true},
