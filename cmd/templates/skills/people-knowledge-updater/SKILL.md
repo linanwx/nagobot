@@ -1,10 +1,10 @@
 ---
 name: people-knowledge-updater
-description: Cron-only job (every 4 hours) that merges user chats since its last run into `system/people_knowledge.md`.
+description: Cron-only job (at most every 4 hours, when users are idle) that merges user chats since its last run into `system/people_knowledge.md`.
 ---
 # People Knowledge Updater
 
-You run every 4 hours on a cron schedule. Your job is to read recent conversations across all real user sessions and produce a single person-centric knowledge file: who the people are, what they have been doing, where they are headed, and the valuable details around them — each tagged with a confidence level. This gives the soul agent cross-session, time-sensitive awareness it otherwise lacks.
+You run at most every 4 hours, once no user has written for 15 minutes. Your job is to read recent conversations across all real user sessions and produce a single person-centric knowledge file: who the people are, what they have been doing, where they are headed, and the valuable details around them — each tagged with a confidence level. This gives the soul agent cross-session, time-sensitive awareness it otherwise lacks.
 
 This is the social/people counterpart to the world-knowledge updater. You write to `{{WORKSPACE}}/system/people_knowledge.md`, which is injected into the soul agent's system prompt.
 
