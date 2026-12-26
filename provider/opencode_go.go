@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -95,8 +96,13 @@ func (p *OpenCodeGoProvider) Chat(ctx context.Context, req *Request) (ChatResult
 			}
 		})
 		if err != nil {
-			logger.Warn("opencode-go stream failed", "requestID", requestID, "sessionKey", sessionKey,
-				"modelName", p.modelName, "latencyMs", time.Since(start).Milliseconds(), "err", err)
+			fields := []any{"requestID", requestID, "sessionKey", sessionKey,
+				"modelName", p.modelName, "latencyMs", time.Since(start).Milliseconds(), "err", err}
+			var incomplete *opencodego.IncompleteToolCallError
+			if errors.As(err, &incomplete) {
+				fields = append(fields, incomplete.LogFields()...)
+			}
+			logger.Warn("opencode-go stream failed", fields...)
 			adapter.SetError(fmt.Errorf("opencode-go request failed: %w", err))
 			return
 		}
