@@ -124,8 +124,8 @@ func TestRecordIdentity(t *testing.T) {
 	m.RecordIdentity("discord", "1480", "Alice")
 	m.RecordIdentity("discord", "1480", "Alice") // lastSeen-only update
 	m.RecordIdentity("telegram", "42", "Bob")
-	m.RecordIdentity("", "42", "noop")            // ignored
-	m.RecordIdentity("discord", "", "noop")       // ignored
+	m.RecordIdentity("", "42", "noop")      // ignored
+	m.RecordIdentity("discord", "", "noop") // ignored
 	ids := m.Identities()
 	if len(ids) != 2 {
 		t.Fatalf("want 2 identities, got %+v", ids)
@@ -215,13 +215,13 @@ func TestExemptIP(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]bool{
-		"127.0.0.1:5432":     false, // loopback has NO implicit exemption
-		"[::1]:5432":         false, // v6 loopback neither
-		"100.64.0.10:1":   true,  // tailscale CGNAT range from config
-		"172.17.0.1:9":       true,  // docker bridge from config
-		"192.168.1.5:1":      false, // LAN not in list
-		"8.8.8.8:443":        false,
-		"garbage":            false,
+		"127.0.0.1:5432": false, // loopback has NO implicit exemption
+		"[::1]:5432":     false, // v6 loopback neither
+		"100.64.0.10:1":  true,  // tailscale CGNAT range from config
+		"172.17.0.1:9":   true,  // docker bridge from config
+		"192.168.1.5:1":  false, // LAN not in list
+		"8.8.8.8:443":    false,
+		"garbage":        false,
 	}
 	for addr, want := range cases {
 		if got := m.ExemptIP(addr); got != want {

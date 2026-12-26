@@ -294,12 +294,6 @@ nav{
 .showcase{border-top:1px solid var(--border)}
 .showcase .term{max-width:700px;margin:0 auto}
 .showcase .term-body{padding:14px 18px}
-.ss-grid{display:flex;gap:24px;align-items:flex-start;justify-content:center;flex-wrap:wrap;margin-top:32px}
-.ss-grid img{border-radius:12px;border:1px solid var(--border);box-shadow:0 4px 32px rgba(0,0,0,0.4);transition:transform .3s,box-shadow .3s}
-.ss-grid img:hover{transform:translateY(-4px);box-shadow:0 8px 48px rgba(0,0,0,0.6)}
-.ss-web{width:min(100%,620px)}
-.ss-tg{width:min(100%,280px)}
-@media(max-width:680px){.ss-grid{flex-direction:column;align-items:center}.ss-web,.ss-tg{width:100%;max-width:400px}}
 .lr{
   font-family:'Fira Code',monospace;font-size:0.73rem;
   display:grid;grid-template-columns:46px 1fr 112px 50px;
@@ -448,16 +442,6 @@ footer{
       <div class="pn"><div class="pd"></div><div class="pn-name">Thread</div><div class="pn-type">Execution</div><div class="pn-list">Agentic loop<br>Tool calling<br>Memory mgmt<br>Async dispatch</div></div>
       <div class="pa">&rarr;</div>
       <div class="pn"><div class="pd"></div><div class="pn-name">Provider</div><div class="pn-type">LLM API</div><div class="pn-list">DeepSeek<br>OpenAI<br>OpenRouter<br>Moonshot &middot; Zhipu<br>OpenCode Go</div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══ SCREENSHOTS ═══ -->
-<section class="sec rv">
-  <div class="sec-inner" style="max-width:960px">
-    <div class="ss-grid">
-      <img class="ss-web" src="img/screenshot-web.png" alt="Web Dashboard — session inspector, message history, token stats" loading="lazy">
-      <img class="ss-tg" src="img/screenshot-telegram.png" alt="Telegram Bot — real conversation with proactive updates" loading="lazy">
     </div>
   </div>
 </section>

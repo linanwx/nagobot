@@ -232,4 +232,3 @@ func TestMalformedTraceparentStartsFreshTrace(t *testing.T) {
 		}
 	}
 }
-
