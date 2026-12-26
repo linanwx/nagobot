@@ -113,7 +113,7 @@ The file must follow this exact format:
 ```
 
 Requirements:
-- Keep the file under 2000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, delete the weakest bullets.
+- Keep the file under 2000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, delete the weakest bullets. If it is far over, cut 5% of its current tokens.
 - Each bullet: event title + date + 1-2 sentence factual description
 - No opinions, speculation, or filler
 - Write in English
