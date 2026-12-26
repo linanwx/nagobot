@@ -26,14 +26,14 @@ const (
 	hbDreamDedup     = 4 * time.Hour    // After a dream fires, suppress dreams for this session for this long.
 
 	// hbReflectMinPulse is the EARLIEST pulse that may run session-reflect. On
-	// the timeline above, pulse 4 lands 4h00m after the user's last message —
-	// late enough that the conversation is really over, not just a lunch break,
-	// and late enough that the provider's prompt cache has expired anyway.
+	// the timeline above, pulse 1 lands 15m after the user's last message —
+	// before Tier 1 and Tier 2 compression, which both wait for 60m of idle, so
+	// reflect still sees the full conversation and untrimmed tool results.
 	//
 	// A floor rather than an equality, so a pulse lost to a higher-priority task
 	// is retried on the next one. See heartbeatTasks for the measurement that
 	// forced the change.
-	hbReflectMinPulse = 4
+	hbReflectMinPulse = 1
 
 	// hbDreamMinPulse is the earliest pulse that may run a dream. Pulse 2 is one
 	// hour of quiet — enough that a message sent at 01:50 does not get its

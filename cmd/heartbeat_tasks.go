@@ -116,10 +116,9 @@ var heartbeatTasks = []heartbeatTask{
 		},
 	},
 	{
-		// Reflect is scheduled by the pulse COUNT. It wants the conversation to
-		// be genuinely over rather than paused, and by pulse 4 (+4h) the
-		// provider's prompt cache has expired anyway, so the turn's real cost is
-		// already sunk.
+		// Reflect is scheduled by the pulse COUNT. It must run before
+		// compression drops what it reflects on: pulse 1 (+15m) comes before
+		// Tier 1 and Tier 2, which wait for 60m of idle.
 		//
 		// A FLOOR, not an equality. It used to be `== hbReflectPulse`, which
 		// meant a dream taking pulse 4 destroyed that quiet period's reflect
