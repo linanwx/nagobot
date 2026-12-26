@@ -21,6 +21,10 @@ const (
 	defaultSkillHubURL         = "https://clawhub.ai"
 )
 
+// PeopleKnowledgeJobID names the built-in job that is triggered by user idleness
+// rather than by its cron expression alone (see channel.CronChannel).
+const PeopleKnowledgeJobID = "people-knowledge"
+
 // defaultCronSeeds returns the built-in cron jobs that are always force-merged into config.
 func defaultCronSeeds() []cronpkg.Job {
 	return []cronpkg.Job{
@@ -40,8 +44,10 @@ func defaultCronSeeds() []cronpkg.Job {
 			Agent: "world-knowledge",
 		},
 		{
-			ID:    "people-knowledge",
-			Expr:  "0 */4 * * *",
+			// Every minute is only the check interval; the cron channel decides
+			// whether a tick runs the job (cooldown plus user idleness).
+			ID:    PeopleKnowledgeJobID,
+			Expr:  "* * * * *",
 			Task:  `You must call use_skill("people-knowledge-updater") and follow its instructions. use_skill function can not skip.`,
 			Agent: "people-knowledge",
 		},

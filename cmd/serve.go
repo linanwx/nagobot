@@ -285,6 +285,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 	// retained by a 2-day filter. Scanning further back would cost more for an
 	// answer that cannot change. UserOnly drops sessions with no real user
 	// message at all, which is exactly the set this must ignore.
+	// people-knowledge additionally uses it for its 15-minute idle check.
 	cronCh.SetLastUserActive(func() (time.Time, error) {
 		latestCfg, err := config.Load()
 		if err != nil {

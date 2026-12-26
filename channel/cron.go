@@ -2,10 +2,15 @@ package channel
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/linanwx/nagobot/prompts"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/linanwx/nagobot/config"
@@ -33,11 +38,25 @@ type CronChannel struct {
 	// session.jsonl and channel/ has no business knowing how sessions are
 	// stored — the same seam SetDirectWake uses.
 	lastUserActive func() (time.Time, error)
+
+	// peopleKnowledgeLastRun is when the people-knowledge job last fired. It is
+	// persisted in peopleKnowledgeRunPath so the cooldown survives a restart.
+	runMu                  sync.Mutex
+	peopleKnowledgeLastRun time.Time
+	peopleKnowledgeRunPath string
 }
 
 // builtinCronQuietWindow is how long a deployment must go without a real human
 // message before its built-in maintenance jobs stop firing.
 const builtinCronQuietWindow = 24 * time.Hour
+
+// The people-knowledge job ticks every minute. A tick runs it only when the
+// previous run started at least peopleKnowledgeCooldown ago and no real user
+// has written in any session for peopleKnowledgeIdle.
+const (
+	peopleKnowledgeCooldown = 4 * time.Hour
+	peopleKnowledgeIdle     = 15 * time.Minute
+)
 
 // NewCronChannel creates a CronChannel from config.
 func NewCronChannel(cfg *config.Config) *CronChannel {
@@ -50,7 +69,10 @@ func NewCronChannel(cfg *config.Config) *CronChannel {
 		seedJobs:  cfg.Cron,
 		messages:  make(chan *Message, 64),
 		done:      make(chan struct{}),
+
+		peopleKnowledgeRunPath: filepath.Join(workspace, "system", "people-knowledge-last-run.json"),
 	}
+	ch.loadPeopleKnowledgeRun()
 	return ch
 }
 
@@ -88,6 +110,9 @@ func (c *CronChannel) SetLastUserActive(fn func() (time.Time, error)) {
 // Custom jobs are never gated. They are the user's own schedule, and may push
 // reports to people who are not daily chat users.
 //
+// people-knowledge has two more conditions, its cooldown and a short global idle
+// window. The cooldown is checked first because it needs no session scan.
+//
 // Fails OPEN. No injected clock, or a clock that errors, runs the job: a missing
 // wiring or an unreadable session tree must not quietly disable maintenance. A
 // zero timestamp with no error is different — it means the scan ran and found no
@@ -95,6 +120,10 @@ func (c *CronChannel) SetLastUserActive(fn func() (time.Time, error)) {
 func (c *CronChannel) shouldSkipJob(jobID string) bool {
 	if !config.IsBuiltinCronJob(jobID) {
 		return false
+	}
+	peopleKnowledge := jobID == config.PeopleKnowledgeJobID
+	if peopleKnowledge && time.Since(c.peopleKnowledgeRun()) < peopleKnowledgeCooldown {
+		return true
 	}
 	if c.lastUserActive == nil {
 		return false
@@ -105,15 +134,70 @@ func (c *CronChannel) shouldSkipJob(jobID string) bool {
 			"id", jobID, "err", err)
 		return false
 	}
+	if peopleKnowledge && time.Since(last) < peopleKnowledgeIdle {
+		return true
+	}
 	if !last.IsZero() && time.Since(last) < builtinCronQuietWindow {
 		return false
 	}
-	logger.Info("cron: skipping built-in job, no human activity in this deployment",
+	logSkip := logger.Info
+	if peopleKnowledge {
+		logSkip = logger.Debug // checked every minute
+	}
+	logSkip("cron: skipping built-in job, no human activity in this deployment",
 		"id", jobID,
 		"window", builtinCronQuietWindow,
 		"lastUserActiveAt", lastActiveLabel(last),
 	)
 	return true
+}
+
+func (c *CronChannel) peopleKnowledgeRun() time.Time {
+	c.runMu.Lock()
+	defer c.runMu.Unlock()
+	return c.peopleKnowledgeLastRun
+}
+
+type peopleKnowledgeRunState struct {
+	LastRun time.Time `json:"last_run"`
+}
+
+func (c *CronChannel) loadPeopleKnowledgeRun() {
+	data, err := os.ReadFile(c.peopleKnowledgeRunPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	var st peopleKnowledgeRunState
+	if err == nil {
+		err = json.Unmarshal(data, &st)
+	}
+	if err != nil {
+		logger.Warn("cron: cannot read last people-knowledge run", "err", err)
+		return
+	}
+	c.peopleKnowledgeLastRun = st.LastRun
+}
+
+// recordPeopleKnowledgeRun starts the cooldown. It is called when the job
+// fires, not when its turn finishes, so a failed turn is not retried on the
+// next minute.
+func (c *CronChannel) recordPeopleKnowledgeRun(now time.Time) {
+	c.runMu.Lock()
+	defer c.runMu.Unlock()
+	c.peopleKnowledgeLastRun = now
+	data, err := json.Marshal(peopleKnowledgeRunState{LastRun: now})
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(c.peopleKnowledgeRunPath), 0o755)
+	}
+	if err == nil {
+		tmp := c.peopleKnowledgeRunPath + ".tmp"
+		if err = os.WriteFile(tmp, append(data, '\n'), 0o644); err == nil {
+			err = os.Rename(tmp, c.peopleKnowledgeRunPath)
+		}
+	}
+	if err != nil {
+		logger.Warn("cron: cannot persist last people-knowledge run", "err", err)
+	}
 }
 
 func lastActiveLabel(t time.Time) string {
@@ -189,6 +273,9 @@ func (c *CronChannel) Start(ctx context.Context) error {
 		// deployment goes quiet while its cron entries stay put.
 		if c.shouldSkipJob(jobID) {
 			return "", nil
+		}
+		if jobID == config.PeopleKnowledgeJobID {
+			c.recordPeopleKnowledgeRun(time.Now())
 		}
 		target := strings.TrimSpace(job.WakeSession)
 		task := strings.TrimSpace(job.Task)

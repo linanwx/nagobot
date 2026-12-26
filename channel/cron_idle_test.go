@@ -2,6 +2,7 @@ package channel
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -111,5 +112,60 @@ func TestEveryBuiltinSeedIsGated(t *testing.T) {
 		if !c.shouldSkipJob(seed.ID) {
 			t.Errorf("seed %q still fires after 30 days of silence", seed.ID)
 		}
+	}
+}
+
+func TestPeopleKnowledgeRunsAfterCooldownWhenIdle(t *testing.T) {
+	ago := func(d time.Duration) time.Time { return time.Now().Add(-d) }
+	tests := []struct {
+		name     string
+		lastRun  time.Time
+		lastUser time.Time
+		want     bool // skip
+	}{
+		{"never ran, idle", time.Time{}, ago(16 * time.Minute), false},
+		{"cooled down, idle", ago(4*time.Hour + time.Minute), ago(16 * time.Minute), false},
+		{"cooled down, user wrote recently", ago(4*time.Hour + time.Minute), ago(14 * time.Minute), true},
+		{"long overdue, user wrote recently", ago(20 * time.Hour), ago(time.Minute), true},
+		{"cooling down, idle", ago(4*time.Hour - time.Minute), ago(3 * time.Hour), true},
+		{"cooled down, deployment quiet for over a day", ago(20 * time.Hour), ago(25 * time.Hour), true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &CronChannel{
+				peopleKnowledgeLastRun: tc.lastRun,
+				lastUserActive:         func() (time.Time, error) { return tc.lastUser, nil },
+			}
+			if got := c.shouldSkipJob(config.PeopleKnowledgeJobID); got != tc.want {
+				t.Errorf("skip = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	// The other built-in jobs have neither the cooldown nor the idle check.
+	c := &CronChannel{
+		peopleKnowledgeLastRun: time.Now(),
+		lastUserActive:         func() (time.Time, error) { return time.Now(), nil },
+	}
+	if c.shouldSkipJob("world-knowledge") {
+		t.Error("world-knowledge must not be held back by the people-knowledge conditions")
+	}
+}
+
+func TestPeopleKnowledgeCooldownSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "system", "last-run.json")
+	idle := func() (time.Time, error) { return time.Now().Add(-time.Hour), nil }
+
+	c := &CronChannel{peopleKnowledgeRunPath: path, lastUserActive: idle}
+	c.loadPeopleKnowledgeRun()
+	if c.shouldSkipJob(config.PeopleKnowledgeJobID) {
+		t.Fatal("first run should not be skipped")
+	}
+	c.recordPeopleKnowledgeRun(time.Now())
+
+	restarted := &CronChannel{peopleKnowledgeRunPath: path, lastUserActive: idle}
+	restarted.loadPeopleKnowledgeRun()
+	if !restarted.shouldSkipJob(config.PeopleKnowledgeJobID) {
+		t.Error("cooldown was lost across a restart")
 	}
 }
