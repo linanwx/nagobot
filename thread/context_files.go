@@ -117,9 +117,6 @@ func (t *Thread) boundContextFiles() []ctxfiles.File {
 	if a.DeclaresSection(agent.SectionUserMemory) {
 		sessionFile("USER.md", promptHeaderUserPreference.Text())
 	}
-	if a.DeclaresSection(agent.SectionHeartbeatPrompt) {
-		sessionFile("heartbeat.md", promptHeaderHeartbeat.Text())
-	}
 	if a.DeclaresSection(agent.SectionMemoryIndex) {
 		files = append(files, ctxfiles.File{Path: vfMemoryIndex, Gen: t.buildMemoryIndexSection})
 	}

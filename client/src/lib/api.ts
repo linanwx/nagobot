@@ -5,7 +5,6 @@ export type SessionEntry = {
   created_at: string;
   updated_at: string;
   message_count: number;
-  has_heartbeat?: boolean;
   summary?: string;
   // Hidden from the sidebar by default, for every viewer — archiving is a
   // property of the session, stored server-side, not a per-browser preference.

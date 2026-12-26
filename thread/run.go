@@ -228,7 +228,6 @@ func (t *Thread) buildSystemPromptParts() agent.Prompt {
 
 	t.prepareAgent(activeAgent)
 	activeAgent.Set(agent.SectionUserMemory, t.buildUserSection())
-	activeAgent.Set(agent.SectionHeartbeatPrompt, t.buildHeartbeatSection())
 	activeAgent.Set(agent.SectionMemoryIndex, t.buildMemoryIndexSection())
 	activeAgent.Set(agent.SectionClarify, t.buildClarifySection())
 	activeAgent.Set(agent.SectionFileTrack, t.buildFileTrackSection())
@@ -644,7 +643,7 @@ func parentSessionKey(key string) string {
 }
 
 // sectionDir returns the directory to look up a per-session section entry
-// (e.g. "USER.md", "memory", "heartbeat.md"). Tries own session dir first;
+// (e.g. "USER.md", "memory", "clarify.md"). Tries own session dir first;
 // if the entry is missing there, falls back to the parent session dir computed
 // by stripping known sibling markers. Sibling/fork sessions thus inherit the
 // parent's USER.md and memory/ without copying.
@@ -695,27 +694,6 @@ func (t *Thread) buildUserSection() string {
 		prompt += " " + promptHeaderUserPreferenceOverlong.Text()
 	}
 	return fmt.Sprintf("---\ntype: user_preference\nfile_path: %s\nprompt: %s\n---\n\n%s", absPath, prompt, text)
-}
-
-// buildHeartbeatSection resolves the per-session heartbeat.md into a YAML-frontmattered section.
-func (t *Thread) buildHeartbeatSection() string {
-	dir := t.sectionDir("heartbeat.md")
-	if dir == "" {
-		return ""
-	}
-	hbPath := filepath.Join(dir, "heartbeat.md")
-	absPath, _ := filepath.Abs(hbPath)
-
-	var body string
-	if data, err := os.ReadFile(hbPath); err == nil {
-		body = strings.TrimSpace(string(data))
-	}
-
-	header := fmt.Sprintf("---\ntype: heartbeat_information\nfile_path: %s\nprompt: %s\n---", absPath, promptHeaderHeartbeat.Text())
-	if body == "" {
-		return header
-	}
-	return header + "\n\n" + body
 }
 
 // clarifyMaxRunes caps the injected clarify.md. The list rides in every turn's

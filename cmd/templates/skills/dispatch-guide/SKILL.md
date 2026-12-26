@@ -107,7 +107,7 @@ Key points:
 - The peer's `caller:session` reply does NOT go to the peer's channel user; it routes back to **you**. The recursion is a paired sink, not a broadcast.
 - If the peer answers with another question, you'll wake again with it. The chain recurses until one side stops replying to the peer and just answers its own human in plain text, or ends with `dispatch({})`.
 - To **avoid runaway ping-pong**, when you have nothing more to ask, simply write your conclusion as plain text (which goes to your channel user, not back to the peer). Don't reflexively reply with `caller:session` if there's nothing substantive to say.
-- **Tracking what you asked**: there's no automatic correlation id between the question wake and the answer wake. If you might have multiple Q&A threads in flight, mention the topic in your question body so the answer body can be matched by content (or store correlation in heartbeat.md).
+- **Tracking what you asked**: there's no automatic correlation id between the question wake and the answer wake. If you might have multiple Q&A threads in flight, mention the topic in your question body so the answer body can be matched by content.
 
 ### Quoting what you are answering (`> Re:`)
 
