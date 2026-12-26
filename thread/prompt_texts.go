@@ -70,7 +70,6 @@ var (
 var (
 	promptHeaderUserPreference         = prompts.Declare("headers/user-preference", prompts.OneLine())
 	promptHeaderUserPreferenceOverlong = prompts.Declare("headers/user-preference-overlong", prompts.OneLine())
-	promptHeaderHeartbeat              = prompts.Declare("headers/heartbeat", prompts.OneLine())
 	promptHeaderClarify                = prompts.Declare("headers/clarify", prompts.OneLine())
 	promptHeaderClarifyOverlong        = prompts.Declare("headers/clarify-overlong", prompts.OneLine())
 	promptHeaderFileTrack              = prompts.Declare("headers/file-track", prompts.OneLine())

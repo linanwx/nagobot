@@ -54,7 +54,7 @@ func (a *Agent) Set(key string, value any) *Agent {
 // byte-identical across turns, sessions and days. Dynamic is everything that
 // moves on its own: the date and calendar, world and people knowledge, the
 // session summaries, and the per-session sections (USER.md, memory index,
-// clarify, file-track, heartbeat). Every provider caches by prefix, so the
+// clarify, file-track). Every provider caches by prefix, so the
 // split is what keeps a nightly USER.md edit or a date rollover from
 // invalidating the static part as well; see "Prompt layout and caching" in
 // CLAUDE.md.
