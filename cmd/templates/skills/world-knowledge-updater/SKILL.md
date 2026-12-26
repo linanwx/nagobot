@@ -1,22 +1,10 @@
 ---
 name: world-knowledge-updater
-description: Cron-only daily job that updates `system/world_knowledge.md` with recent major events and watched-domain developments.
+description: Cron-only job that updates `system/world_knowledge.md` with recent major events and watched-domain developments.
 ---
 # World Knowledge Updater
 
-You run daily on a cron schedule. Your job is to summarize key world events from the past 2 months — plus a short section on the specific domains this deployment's people follow — and write the result to `{{WORKSPACE}}/system/world_knowledge.md` for system prompt injection.
-
-## Freshness Check
-
-Before doing any work, check whether the knowledge file is still fresh:
-
-```
-exec: stat -c %Y {{WORKSPACE}}/system/world_knowledge.md 2>/dev/null || stat -f %m {{WORKSPACE}}/system/world_knowledge.md 2>/dev/null || echo 0
-```
-
-Parse the Unix timestamp. If the file was modified **less than 3 days ago**, call `dispatch({})` immediately and stop — no searches, no writes.
-
-If the file does not exist or was modified ≥3 days ago, proceed with the workflow below.
+You run on a cron schedule. Your job is to summarize key world events from the past 2 months — plus a short section on the specific domains this deployment's people follow — and write the result to `{{WORKSPACE}}/system/world_knowledge.md` for system prompt injection.
 
 ## Workflow
 
@@ -128,7 +116,6 @@ After writing the file, call `dispatch({})` to end the turn.
 
 ## Rules
 
-- Do NOT skip the freshness check. Unnecessary runs waste search quota.
 - Keep the summary factual and concise. No greetings, no commentary.
 - **Never write a person's name, relationship or private detail into `world_knowledge.md`.** People shape which domains you search; they never appear in what you write. See step 4.
 - The interest-driven pass is an addition, never a substitute: a run that skips it (no people file) still writes the world sections exactly as before.

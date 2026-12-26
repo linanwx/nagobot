@@ -2,6 +2,7 @@ package channel
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -167,5 +168,45 @@ func TestPeopleKnowledgeCooldownSurvivesRestart(t *testing.T) {
 	restarted.loadPeopleKnowledgeRun()
 	if !restarted.shouldSkipJob(config.PeopleKnowledgeJobID) {
 		t.Error("cooldown was lost across a restart")
+	}
+}
+
+func TestWorldKnowledgeSkippedWhileFileIsFresh(t *testing.T) {
+	now := time.Date(2026, 3, 10, 0, 0, 0, 0, time.Local)
+	path := filepath.Join(t.TempDir(), "world_knowledge.md")
+	c := &CronChannel{worldKnowledgePath: path}
+	if c.worldKnowledgeFresh(now) {
+		t.Error("a missing file must not count as fresh")
+	}
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		mod  time.Time
+		want bool
+	}{
+		{"yesterday", time.Date(2026, 3, 9, 0, 10, 0, 0, time.Local), true},
+		{"two days ago", time.Date(2026, 3, 8, 0, 10, 0, 0, time.Local), true},
+		{"written minutes after the fire three days ago", time.Date(2026, 3, 7, 0, 10, 0, 0, time.Local), false},
+	} {
+		if err := os.Chtimes(path, tc.mod, tc.mod); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.worldKnowledgeFresh(now); got != tc.want {
+			t.Errorf("%s: fresh = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// The gate reaches the job itself, and only this job.
+	c.lastUserActive = func() (time.Time, error) { return time.Now().Add(-time.Hour), nil }
+	if err := os.Chtimes(path, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !c.shouldSkipJob(config.WorldKnowledgeJobID) {
+		t.Error("world-knowledge ran although its file was just written")
+	}
+	if c.shouldSkipJob("tidyup") {
+		t.Error("tidyup must not depend on the world knowledge file")
 	}
 }

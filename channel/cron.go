@@ -44,6 +44,9 @@ type CronChannel struct {
 	runMu                  sync.Mutex
 	peopleKnowledgeLastRun time.Time
 	peopleKnowledgeRunPath string
+
+	// worldKnowledgePath is the file the world-knowledge job writes.
+	worldKnowledgePath string
 }
 
 // builtinCronQuietWindow is how long a deployment must go without a real human
@@ -58,6 +61,10 @@ const (
 	peopleKnowledgeIdle     = 15 * time.Minute
 )
 
+// worldKnowledgeMaxAgeDays is how many calendar days old world_knowledge.md
+// must be before the world-knowledge job runs again.
+const worldKnowledgeMaxAgeDays = 3
+
 // NewCronChannel creates a CronChannel from config.
 func NewCronChannel(cfg *config.Config) *CronChannel {
 	workspace, err := cfg.WorkspacePath()
@@ -71,6 +78,7 @@ func NewCronChannel(cfg *config.Config) *CronChannel {
 		done:      make(chan struct{}),
 
 		peopleKnowledgeRunPath: filepath.Join(workspace, "system", "people-knowledge-last-run.json"),
+		worldKnowledgePath:     filepath.Join(workspace, "system", "world_knowledge.md"),
 	}
 	ch.loadPeopleKnowledgeRun()
 	return ch
@@ -113,6 +121,8 @@ func (c *CronChannel) SetLastUserActive(fn func() (time.Time, error)) {
 // people-knowledge has two more conditions, its cooldown and a short global idle
 // window. The cooldown is checked first because it needs no session scan.
 //
+// world-knowledge is also skipped while its file is fresh.
+//
 // Fails OPEN. No injected clock, or a clock that errors, runs the job: a missing
 // wiring or an unreadable session tree must not quietly disable maintenance. A
 // zero timestamp with no error is different — it means the scan ran and found no
@@ -123,6 +133,10 @@ func (c *CronChannel) shouldSkipJob(jobID string) bool {
 	}
 	peopleKnowledge := jobID == config.PeopleKnowledgeJobID
 	if peopleKnowledge && time.Since(c.peopleKnowledgeRun()) < peopleKnowledgeCooldown {
+		return true
+	}
+	if jobID == config.WorldKnowledgeJobID && c.worldKnowledgeFresh(time.Now()) {
+		logger.Info("cron: skipping world-knowledge, file is still fresh", "maxAgeDays", worldKnowledgeMaxAgeDays)
 		return true
 	}
 	if c.lastUserActive == nil {
@@ -150,6 +164,24 @@ func (c *CronChannel) shouldSkipJob(jobID string) bool {
 		"lastUserActiveAt", lastActiveLabel(last),
 	)
 	return true
+}
+
+// worldKnowledgeFresh reports whether world_knowledge.md was modified fewer than
+// worldKnowledgeMaxAgeDays calendar days ago. Dates are compared rather than
+// elapsed hours because the job writes the file some minutes after it fires, so
+// by the hour the file would always be just short of the limit. A missing or
+// unreadable file is not fresh.
+func (c *CronChannel) worldKnowledgeFresh(now time.Time) bool {
+	info, err := os.Stat(c.worldKnowledgePath)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			logger.Warn("cron: cannot stat world knowledge file", "err", err)
+		}
+		return false
+	}
+	y, m, d := now.Date()
+	cutoff := time.Date(y, m, d-worldKnowledgeMaxAgeDays+1, 0, 0, 0, 0, now.Location())
+	return !info.ModTime().Before(cutoff)
 }
 
 func (c *CronChannel) peopleKnowledgeRun() time.Time {
