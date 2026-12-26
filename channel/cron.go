@@ -55,7 +55,9 @@ const builtinCronQuietWindow = 24 * time.Hour
 
 // The people-knowledge job ticks every minute. A tick runs it only when the
 // previous run started at least peopleKnowledgeCooldown ago and no real user
-// has written in any session for peopleKnowledgeIdle.
+// has written in any session for peopleKnowledgeIdle. It also needs a real user
+// message newer than the previous run's start; without one there is nothing to
+// digest.
 const (
 	peopleKnowledgeCooldown = 4 * time.Hour
 	peopleKnowledgeIdle     = 15 * time.Minute
@@ -148,7 +150,7 @@ func (c *CronChannel) shouldSkipJob(jobID string) bool {
 			"id", jobID, "err", err)
 		return false
 	}
-	if peopleKnowledge && time.Since(last) < peopleKnowledgeIdle {
+	if peopleKnowledge && (time.Since(last) < peopleKnowledgeIdle || !last.After(c.peopleKnowledgeRun())) {
 		return true
 	}
 	if !last.IsZero() && time.Since(last) < builtinCronQuietWindow {
