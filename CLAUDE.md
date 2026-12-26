@@ -720,7 +720,7 @@ That "at most one" is the mechanism, not an optimization: the loser stays eligib
 | task | scheduled by | gate |
 |---|---|---|
 | `dream` | the **clock** | `Index >= hbDreamMinPulse` (2), session-local 02:00–06:00, and no dream in the last 4h (`firedWithin`, **cross-epoch** — a 48h silence spans two nights and dreams on both) |
-| `reflect` | the **pulse count** | `Index >= hbReflectMinPulse` (4), and not already run this quiet period (`firedThisEpoch`) |
+| `reflect` | the **pulse count** | `Index >= hbReflectMinPulse` (1), and not already run this quiet period (`firedThisEpoch`) |
 
 **Most pulses select nothing**, cost zero LLM calls, and log at Debug. Only a fired task logs at Info (`heartbeat task fired`, with the task name) — the old `heartbeat pulse fired` line printed on every pulse whether or not a thread was woken, which made the log read as ~20x more activity than there was.
 
@@ -739,8 +739,8 @@ Both live paths end silently — heartbeat never produces user-facing output. Th
 - **Quiet threshold**: 15 min after last user message (`hbQuietMin`)
 - **Pulse interval**: 45 min base, +30 min each cycle (`hbPulseInterval`, `hbPulseGrowth`)
 - **Activity window**: 48h — stops pulsing if no user activity within 48h (~21 pulses max)
-- **Schedule**: `lastActive+15m, +60m, +135m, +240m, +375m, ...` (15 min first pulse, then 45/75/105/135/... growing gaps). Pulse 4 = `+240m` = 4h00m — `hbReflectMinPulse`, the earliest pulse that may run session-reflect (a floor: if the dream takes pulse 4, reflect runs at pulse 5).
-- **`pulse_index` resets to 1 on every user message.** It measures *continuous quiet*, not elapsed wall-clock. A user who speaks every 2h never reaches pulse 4, so no reflect fires for that session that day — this is intended (reflect should run when the conversation is over, not during a lunch break), but it means pulse index can never express a "at most once every N hours" cooldown.
+- **Schedule**: `lastActive+15m, +60m, +135m, +240m, +375m, ...` (15 min first pulse, then 45/75/105/135/... growing gaps). Pulse 1 = `+15m` — `hbReflectMinPulse`, the earliest pulse that may run session-reflect (a floor, so a pulse lost to a higher-priority task is retried on the next one).
+- **`pulse_index` resets to 1 on every user message.** It measures *continuous quiet*, not elapsed wall-clock. A user who never pauses for 15 minutes never reaches pulse 1, so no reflect fires; it also means pulse index can never express a "at most once every N hours" cooldown.
 
 ### Critical Implementation Details
 
