@@ -220,7 +220,7 @@ func TestStatusRosterPredictsForward(t *testing.T) {
 func TestShortQuietPeriodsRunNoReflect(t *testing.T) {
 	loc := time.UTC
 	lastActive := time.Date(2026, 5, 31, 12, 0, 0, 0, loc) // daytime: no dream competes
-	for _, task := range simulateQuietPeriod(lastActive, 3*time.Hour, loc) {
-		t.Errorf("a 3h quiet period ran %q; pulse 4 is at +4h", task)
+	for _, task := range simulateQuietPeriod(lastActive, hbQuietMin-time.Minute, loc) {
+		t.Errorf("a 14m quiet period ran %q; pulse 1 is at +15m", task)
 	}
 }
