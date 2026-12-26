@@ -218,17 +218,12 @@ func readChat(r io.Reader, emit func(Delta)) (*Response, error) {
 	sort.Ints(indexes)
 	for _, index := range indexes {
 		call := calls[index]
-		if call.ID == "" || call.Name == "" || !validToolInput(call.Arguments) {
-			return nil, fmt.Errorf("OpenCode Go returned incomplete tool call at index %d", index)
+		if err := checkToolCall(*call, "tool call", index, len(calls), response); err != nil {
+			return nil, err
 		}
 		response.ToolCalls = append(response.ToolCalls, *call)
 	}
 	return response, nil
-}
-
-func validToolInput(arguments string) bool {
-	var input map[string]json.RawMessage
-	return json.Unmarshal([]byte(arguments), &input) == nil && input != nil
 }
 
 // joinLeadingSystems folds the leading system messages (a static and a

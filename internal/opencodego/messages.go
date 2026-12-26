@@ -361,8 +361,12 @@ func readMessages(r io.Reader, emit func(Delta), model string) (*Response, error
 	}
 	response.Content, response.ReasoningContent = content.String(), reasoningText.String()
 	indexes := make([]int, 0, len(blocks))
-	for index := range blocks {
+	toolUses := 0
+	for index, current := range blocks {
 		indexes = append(indexes, index)
+		if current.fields["type"] == "tool_use" {
+			toolUses++
+		}
 	}
 	sort.Ints(indexes)
 	var reasoning []json.RawMessage
@@ -396,10 +400,11 @@ func readMessages(r io.Reader, emit func(Delta), model string) (*Response, error
 			if !current.partial {
 				arguments = string(block(current.fields["input"]))
 			}
-			if id == "" || name == "" || !validToolInput(arguments) {
-				return nil, fmt.Errorf("OpenCode Go returned incomplete tool use %d", index)
+			call := ToolCall{ID: id, Name: name, Arguments: arguments}
+			if err := checkToolCall(call, "tool use", index, toolUses, response); err != nil {
+				return nil, err
 			}
-			response.ToolCalls = append(response.ToolCalls, ToolCall{ID: id, Name: name, Arguments: arguments})
+			response.ToolCalls = append(response.ToolCalls, call)
 		}
 	}
 	if len(reasoning) > 0 {
