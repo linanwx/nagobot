@@ -35,7 +35,6 @@ description: Deep research tasks requiring multi-step web search and structured 
 specialty: [toolcall]
 sections:
   - user_memory_section
-  - heartbeat_prompt_section
 ---
 
 # Research Agent
@@ -76,7 +75,6 @@ Common tags: `chat`, `art`, `audio`, `image`, `writing`, `toolcall`, `roleplay`,
 ### `sections` — only these are valid
 
 - `user_memory_section` — appends the session's `USER.md`
-- `heartbeat_prompt_section` — appends the session's `heartbeat.md`
 - `memory_index_section` — appends a listing of the session's `memory/`
 - `clarify_section` — appends the session's `clarify.md` (the dream skill's list of questions to ask the user)
 - `file_track_section` — appends the session's `file-track.md` (written by the file-track skill — a catalog of the session's work files and when to use each)

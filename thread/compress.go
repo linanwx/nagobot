@@ -397,8 +397,8 @@ func isBareSilentDispatchTurn(turn []provider.Message) bool {
 // "turn-terminated-silent") and delivered nothing on the way. dispatch no
 // longer ends the turn, so a turn can route work with a delivering dispatch
 // and then end with dispatch({}); that turn did something and is kept. Silent
-// turns are noise: any valuable findings should already be persisted to
-// heartbeat.md by the reflect/act skills.
+// turns are noise: any valuable findings should already be persisted
+// to files by the skill that ran.
 func isHeartbeatSkipTurn(turnMessages []provider.Message) bool {
 	silent := false
 	for i := range turnMessages {
