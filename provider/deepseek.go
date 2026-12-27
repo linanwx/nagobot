@@ -30,7 +30,7 @@ const instantSuffix = "-instant"
 // deepseek-v4-flash-vision-exp are gone, and DeepSeek routes those two names
 // here "temporarily", with no announced end date. It is natively multimodal, so
 // there is no longer a separate vision id to register — 1M context, 384K max
-// output, and 4.4x cheaper input / 3.3x cheaper output than deepseek-v4-pro.
+// output. It is the only DeepSeek model registered on this route.
 const dsFlashModel = "deepseek-flash"
 
 // dsReasoningEfforts is the FULL set the API accepts, read out of the
@@ -45,8 +45,7 @@ const dsFlashModel = "deepseek-flash"
 //
 // Measured on deepseek-flash, reasoning tokens on one fixed prompt at n=8:
 // minimal mean 1728, medium 3601, max 4222 — a real ~2.4x ladder, but one that
-// needs n>=8 to see past the per-call variance. deepseek-v4-pro (n=4) runs
-// none 0 / low 1841 / high 4931.
+// needs n>=8 to see past the per-call variance.
 var dsReasoningEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 
 // dsEffortNone is the one tier that cannot be expressed as an effort alongside
@@ -57,25 +56,19 @@ var dsReasoningEfforts = []string{"none", "minimal", "low", "medium", "high", "x
 // than shipping an enum value that silently means its opposite.
 const dsEffortNone = "none"
 
-// dsWithEffortVariants appends "model[effort]" entries for every base model so
+// dsWithEffortVariants appends "model[effort]" entries for a base model so
 // the whitelist and context-window registries treat each tier as a first-class
 // model type. -instant aliases get none: thinking is off, so effort is moot.
-func dsWithEffortVariants(models []string, base ...string) []string {
-	for _, m := range base {
-		for _, e := range dsReasoningEfforts {
-			models = append(models, m+"["+e+"]")
-		}
+func dsWithEffortVariants(models []string, base string) []string {
+	for _, e := range dsReasoningEfforts {
+		models = append(models, base+"["+e+"]")
 	}
 	return models
 }
 
 func init() {
-	base := []string{dsFlashModel, "deepseek-v4-pro"}
-	models := []string{
-		dsFlashModel, "deepseek-v4-pro",
-		dsFlashModel + instantSuffix, "deepseek-v4-pro" + instantSuffix,
-	}
-	models = dsWithEffortVariants(models, base...)
+	models := []string{dsFlashModel, dsFlashModel + instantSuffix}
+	models = dsWithEffortVariants(models, dsFlashModel)
 
 	windows := map[string]int{}
 	for _, m := range models {
@@ -86,18 +79,10 @@ func init() {
 	// mainline model rather than of a separate experimental id. Every alias
 	// counts, not just the bare one: SupportsVision is keyed on the
 	// nagobot-facing modelType, which still carries the -instant / [effort]
-	// suffix when the caller picked one. deepseek-v4-pro has no vision at all
-	// (the pricing table says so outright) and must not appear here.
-	var visionModels []string
-	for _, m := range models {
-		if strings.HasPrefix(m, dsFlashModel) {
-			visionModels = append(visionModels, m)
-		}
-	}
-
+	// suffix when the caller picked one. Hence VisionModels is the whole list.
 	RegisterProvider("deepseek", ProviderRegistration{
 		Models:         models,
-		VisionModels:   visionModels,
+		VisionModels:   models,
 		ContextWindows: windows,
 		EnvKey:         "DEEPSEEK_API_KEY",
 		EnvBase:        "DEEPSEEK_API_BASE",
@@ -269,7 +254,7 @@ func newDeepSeekProvider(apiKey, apiBase, modelType, modelName string, maxTokens
 	}
 	// Strip the [effort] bracket before the -instant check: the two suffixes are
 	// mutually exclusive by registration, but parsing in this order keeps a
-	// hand-written "deepseek-v4-pro-instant[max]" from silently thinking.
+	// hand-written "deepseek-flash-instant[max]" from silently thinking.
 	modelName, effort := parseModelEffort(modelName)
 	baseType, _ := parseModelEffort(modelType)
 	thinking := !strings.HasSuffix(baseType, instantSuffix)

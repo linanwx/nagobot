@@ -17,7 +17,7 @@ the provider package, other providers' implementations, or their SDKs.
 | Qwen3.8 Flash | `/messages` | `x-api-key` + `anthropic-version` | `output_config.effort` (`low`/`medium`/`xhigh`), `none` disables thinking |
 | Qwen4 Max | `/messages` | `x-api-key` + `anthropic-version` | `output_config.effort` (`low`/`high`/`xhigh`), `none` disables thinking |
 | GLM 5.3 / Flash, GLM 5.4 | `/chat/completions` | Bearer | `reasoning_effort` (`low`/`high`/`max`) |
-| DeepSeek V4.1 Flash / V4 Pro | `/chat/completions` | Bearer | `reasoning_effort` |
+| DeepSeek V4.1 Flash | `/chat/completions` | Bearer | `reasoning_effort` |
 | Kimi K3.1 Pro | `/chat/completions` | Bearer | `reasoning_effort` (`low`/`high`/`max`) |
 | MiniMax M4 / M3.1 Flash | `/chat/completions` | Bearer | `reasoning_effort` (`low` to `max`) |
 | MiMo V2.6 Pro / Flash | `/chat/completions` | Bearer | none (thinking always on) |

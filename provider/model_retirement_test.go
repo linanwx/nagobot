@@ -152,6 +152,14 @@ func TestRetiredModelsAreNotRegistered(t *testing.T) {
 		{"openai-oauth", "gpt-5.6-sol[high]"},
 		{"openai-oauth", "gpt-5.6-terra"},
 		{"openai-oauth", "gpt-5.6-terra[high]"},
+		// deepseek-v4-pro is superseded by the V4.1 generation.
+		{"deepseek", "deepseek-v4-pro"},
+		{"deepseek", "deepseek-v4-pro-instant"},
+		{"deepseek", "deepseek-v4-pro[high]"},
+		{"deepseek", "deepseek-v4-pro[max]"},
+		{"opencode-go", "deepseek-v4-pro"},
+		{"opencode-go", "deepseek-v4-pro[high]"},
+		{"opencode-go", "deepseek-v4-pro[max]"},
 	}
 
 	for _, tc := range cases {

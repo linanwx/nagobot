@@ -19,10 +19,10 @@ func TestResolvedProviderModelHotReload(t *testing.T) {
 	}
 
 	t.Run("fn value wins over snapshot", func(t *testing.T) {
-		th := newThread(func() (string, string) { return "deepseek", "deepseek-v4-pro" })
+		th := newThread(func() (string, string) { return "deepseek", "deepseek-flash" })
 		p, m := th.resolvedProviderModel()
-		if p != "deepseek" || m != "deepseek-v4-pro" {
-			t.Errorf("got %q/%q, want deepseek/deepseek-v4-pro (hot-reload value)", p, m)
+		if p != "deepseek" || m != "deepseek-flash" {
+			t.Errorf("got %q/%q, want deepseek/deepseek-flash (hot-reload value)", p, m)
 		}
 	})
 

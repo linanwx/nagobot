@@ -36,7 +36,7 @@ func TestMigrateLegacyModelNames_PerSpecialtyRouting(t *testing.T) {
 				{Type: ModelRuleSpecialty, Name: "chat", Provider: "deepseek", ModelType: "deepseek-chat"},
 				{Type: ModelRuleSpecialty, Name: "reason", Provider: "deepseek", ModelType: "deepseek-reasoner"},
 				{Type: ModelRuleSpecialty, Name: "untouch", Provider: "openrouter", ModelType: "deepseek-chat"}, // not under deepseek provider: leave alone
-				{Type: ModelRuleSpecialty, Name: "current", Provider: "deepseek", ModelType: "deepseek-v4-pro"}, // already V4: leave alone
+				{Type: ModelRuleSpecialty, Name: "current", Provider: "deepseek", ModelType: "deepseek-flash"},  // already current: leave alone
 			},
 		},
 	}
@@ -54,8 +54,8 @@ func TestMigrateLegacyModelNames_PerSpecialtyRouting(t *testing.T) {
 	if got := FindModelRule(cfg.Thread.Models, ModelRuleSpecialty, "untouch").ModelType; got != "deepseek-chat" {
 		t.Errorf("non-deepseek provider route should be preserved, got %q", got)
 	}
-	if got := FindModelRule(cfg.Thread.Models, ModelRuleSpecialty, "current").ModelType; got != "deepseek-v4-pro" {
-		t.Errorf("V4 name should be preserved, got %q", got)
+	if got := FindModelRule(cfg.Thread.Models, ModelRuleSpecialty, "current").ModelType; got != "deepseek-flash" {
+		t.Errorf("current name should be preserved, got %q", got)
 	}
 
 	// Thread-level fields under openrouter provider shouldn't be touched.

@@ -66,7 +66,7 @@ func openCodeGoTestServer(t *testing.T, cacheField string) (*httptest.Server, <-
 func TestOpenCodeGoToolLoop(t *testing.T) {
 	for _, test := range []struct{ model, effort string }{
 		{"glm-5.3-flash", "max"}, {"glm-5.3", "max"},
-		{"deepseek-v4.1-flash", "max"}, {"deepseek-v4-pro", "max"},
+		{"deepseek-v4.1-flash", "max"},
 		{"step-5", ""}, {"step-5", "low"}, {"step-5", "max"},
 		{"hy4-flash", ""}, {"hy4-flash", "none"}, {"hy4-flash", "high"},
 		{"hy4", ""}, {"hy4", "none"}, {"hy4", "high"},
@@ -250,7 +250,7 @@ func TestOpenCodeGoSessionIsolation(t *testing.T) {
 }
 
 func TestOpenCodeGoModelCapabilities(t *testing.T) {
-	for _, model := range []string{"glm-5.3-flash", "glm-5.3", "glm-5.4", "deepseek-v4.1-flash", "deepseek-v4-pro", "claude-haiku-5-5", "qwen3.8-flash", "qwen4-max", "step-5", "hy4", "hy4-flash", "kimi-k3.1-pro", "minimax-m4", "minimax-m3.1-flash", "mimo-v2.6-pro", "mimo-v2.6-flash"} {
+	for _, model := range []string{"glm-5.3-flash", "glm-5.3", "glm-5.4", "deepseek-v4.1-flash", "claude-haiku-5-5", "qwen3.8-flash", "qwen4-max", "step-5", "hy4", "hy4-flash", "kimi-k3.1-pro", "minimax-m4", "minimax-m3.1-flash", "mimo-v2.6-pro", "mimo-v2.6-flash"} {
 		if err := ValidateProviderModelType("opencode-go", model); err != nil {
 			t.Error(err)
 		}
@@ -270,12 +270,12 @@ func TestOpenCodeGoModelCapabilities(t *testing.T) {
 		if ContextWindowForModel("opencode-go", model) != wantWindow {
 			t.Errorf("incorrect context window for %s", model)
 		}
-		wantVision := base != "glm-5.3" && base != "glm-5.4" && base != "deepseek-v4-pro"
+		wantVision := base != "glm-5.3" && base != "glm-5.4"
 		if SupportsVision("opencode-go", model) != wantVision || SupportsAudio("opencode-go", model) || SupportsPDF("opencode-go", model) {
 			t.Errorf("incorrect media capabilities for %s", model)
 		}
 	}
-	for _, model := range []string{"minimax-m3", "gpt-6-luna", "deepseek-v4.1-flash[none]", "deepseek-v4-pro[low]", "qwen3.8-flash[high]", "qwen3.8-flash[max]", "step-5[none]", "step-5-preview-free", "step-5-preview", "hy4-flash[low]", "hy4-flash[max]", "hy4-flash-free", "hy4[low]", "qwen4-max[medium]", "qwen4-max[max]", "glm-5.4[medium]", "kimi-k3.1-pro[none]", "kimi-k3.1-pro[low]", "mimo-v2.6-pro[max]", "mimo-v2.5-pro"} {
+	for _, model := range []string{"minimax-m3", "gpt-6-luna", "deepseek-v4.1-flash[none]", "deepseek-v4-pro", "deepseek-v4-pro[max]", "qwen3.8-flash[high]", "qwen3.8-flash[max]", "step-5[none]", "step-5-preview-free", "step-5-preview", "hy4-flash[low]", "hy4-flash[max]", "hy4-flash-free", "hy4[low]", "qwen4-max[medium]", "qwen4-max[max]", "glm-5.4[medium]", "kimi-k3.1-pro[none]", "kimi-k3.1-pro[low]", "mimo-v2.6-pro[max]", "mimo-v2.5-pro"} {
 		if ValidateProviderModelType("opencode-go", model) == nil {
 			t.Errorf("unsupported model %s was accepted", model)
 		}

@@ -339,13 +339,13 @@ func TestCanInjectKeepsTurnContextChecks(t *testing.T) {
 }
 
 // TestCanInjectFollowUpWithoutModelOverride covers this
-// case: a coder child spawned with provider=deepseek model=deepseek-v4-pro
+// case: a coder child spawned with provider=deepseek model=deepseek-flash
 // is mid-turn, and the parent steers it with dispatch follow-ups that carry
 // only task_id and a body. Each follow-up must join the running turn. A
 // strict override comparison would defer them until the child's turn ended.
 func TestCanInjectFollowUpWithoutModelOverride(t *testing.T) {
 	running := &WakeMessage{Source: WakeSession, AgentName: "coder", CallerSessionKey: "discord:1",
-		OverrideProvider: "deepseek", OverrideModel: "deepseek-v4-pro"}
+		OverrideProvider: "deepseek", OverrideModel: "deepseek-flash"}
 
 	steer := &WakeMessage{Source: WakeSession, CallerSessionKey: "discord:1"}
 	if !canInject(running, steer, "coder", func() string { return "coder" }) {
@@ -354,7 +354,7 @@ func TestCanInjectFollowUpWithoutModelOverride(t *testing.T) {
 	}
 
 	same := &WakeMessage{Source: WakeSession, CallerSessionKey: "discord:1",
-		OverrideProvider: "deepseek", OverrideModel: "deepseek-v4-pro"}
+		OverrideProvider: "deepseek", OverrideModel: "deepseek-flash"}
 	if !canInject(running, same, "coder", nil) {
 		t.Fatal("follow-up repeating the running override must be injected")
 	}

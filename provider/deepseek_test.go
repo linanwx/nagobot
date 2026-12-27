@@ -139,9 +139,7 @@ func TestDeepSeekInstantSuffix(t *testing.T) {
 		wantWireType string
 	}{
 		{"deepseek-flash", "deepseek-flash", true, "enabled"},
-		{"deepseek-v4-pro", "deepseek-v4-pro", true, "enabled"},
 		{"deepseek-flash-instant", "deepseek-flash", false, "disabled"},
-		{"deepseek-v4-pro-instant", "deepseek-v4-pro", false, "disabled"},
 	}
 	for _, tc := range tests {
 		p := newDeepSeekProvider("k", "", tc.modelType, tc.modelType, 0, 0)
@@ -180,22 +178,20 @@ func TestDeepSeekReasoningEffortSuffix(t *testing.T) {
 		wantEffort   string
 		wantThinking bool
 	}{
-		{"deepseek-v4-pro[high]", "deepseek-v4-pro", "high", true},
-		{"deepseek-v4-pro[max]", "deepseek-v4-pro", "max", true},
+		{"deepseek-flash[high]", "deepseek-flash", "high", true},
 		{"deepseek-flash[minimal]", "deepseek-flash", "minimal", true},
 		{"deepseek-flash[low]", "deepseek-flash", "low", true},
 		{"deepseek-flash[medium]", "deepseek-flash", "medium", true},
 		{"deepseek-flash[xhigh]", "deepseek-flash", "xhigh", true},
 		{"deepseek-flash[max]", "deepseek-flash", "max", true},
-		{"deepseek-v4-pro", "deepseek-v4-pro", "", true},
+		{"deepseek-flash", "deepseek-flash", "", true},
 		// [none] is the one tier that cannot ride as an effort: thinking.type
 		// "enabled" outranks it on the wire (measured), so it must arrive as
 		// thinking-off with no effort field, exactly like an -instant alias.
 		{"deepseek-flash[none]", "deepseek-flash", "", false},
-		{"deepseek-v4-pro[none]", "deepseek-v4-pro", "", false},
 		// A tier borrowed from another provider must not reach the wire —
 		// DeepSeek 400s on anything outside its own seven.
-		{"deepseek-v4-pro[ultra]", "deepseek-v4-pro", "", true},
+		{"deepseek-flash[ultra]", "deepseek-flash", "", true},
 	}
 	for _, tc := range tests {
 		p := newDeepSeekProvider("k", "", tc.modelType, tc.modelType, 0, 0)
@@ -286,15 +282,13 @@ func TestDeepSeekEffortVariantsRegistered(t *testing.T) {
 	if !ok {
 		t.Fatal("deepseek not registered")
 	}
-	for _, base := range []string{"deepseek-v4-pro", dsFlashModel} {
-		for _, e := range dsReasoningEfforts {
-			name := base + "[" + e + "]"
-			if !slices.Contains(reg.Models, name) {
-				t.Errorf("%s missing from Models whitelist", name)
-			}
-			if reg.ContextWindows[name] == 0 {
-				t.Errorf("%s missing a context window", name)
-			}
+	for _, e := range dsReasoningEfforts {
+		name := dsFlashModel + "[" + e + "]"
+		if !slices.Contains(reg.Models, name) {
+			t.Errorf("%s missing from Models whitelist", name)
+		}
+		if reg.ContextWindows[name] == 0 {
+			t.Errorf("%s missing a context window", name)
 		}
 	}
 }
@@ -337,7 +331,7 @@ func dsPartsOf(t *testing.T, m dsMessage) []dsContentPart {
 // The gate is not cosmetic: DeepSeek's text-only models answer an image part
 // with 400 "This model does not support image" — they fail the whole turn
 // rather than ignoring the part — so an ungated attach would break every turn
-// that carries a screenshot on deepseek-v4-pro.
+// that carries a screenshot on such a model.
 func TestToDSMessagesAttachesImagesOnlyWhenVisionCapable(t *testing.T) {
 	_, marker := dsTestImage(t)
 	msgs := []Message{{Role: "user", Content: "what is this?", Media: []string{marker}}}
@@ -452,13 +446,6 @@ func TestEveryDeepSeekVisionAliasIsVisionCapable(t *testing.T) {
 		}
 		if !SupportsVision("deepseek", a) {
 			t.Errorf("%s registered but not vision-capable", a)
-		}
-	}
-	// v4-pro must NOT be: the pricing table lists Vision as unsupported for it,
-	// and the API rejects an image part outright.
-	for _, blind := range []string{"deepseek-v4-pro", "deepseek-v4-pro-instant", "deepseek-v4-pro[max]"} {
-		if SupportsVision("deepseek", blind) {
-			t.Errorf("%s must not be vision-capable — the API rejects images on it", blind)
 		}
 	}
 }

@@ -109,7 +109,6 @@ checked to within 0.1.
 | GLM-5.3 | +6.0 | `zhipu-cn` / `zhipu-global` / `opencode-go` |
 | Hy4 | +5.4 | `opencode-go` (`hy4`) |
 | DeepSeek V4.1 Flash | +0.9\* | `deepseek` / `opencode-go` / `openrouter` |
-| DeepSeek V4 Pro | +0.8\* | `deepseek` / `opencode-go` |
 | GPT-5.6 Terra | +0.1\* | `openai` (API key; gone from `openai-oauth`) |
 | MiMo-V2.6-Pro | **−4.5** | `openrouter` / `opencode-go` |
 | MiniMax-M3 | **−5.5** | `openrouter` |
@@ -218,7 +217,7 @@ When you want a second perspective more than raw capability:
 ### Never consult these
 
 - **Your own model family, from your own session.** Consulting
-  `deepseek-flash` or `deepseek-v4-pro` from a DeepSeek-routed session is a
+  `deepseek-flash` from a DeepSeek-routed session is a
   sideways move, not an escalation — same training data, same blind spots.
 - **`-instant` aliases** (`deepseek-flash-instant`) and `[none]` tiers.
   Thinking is disabled; they exist for throughput.

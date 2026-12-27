@@ -74,7 +74,7 @@ providers:
 ```
 
 Supported models: `claude-haiku-5-5`, `glm-5.3-flash`, `glm-5.3`, `glm-5.4`,
-`deepseek-v4.1-flash`, `deepseek-v4-pro`, `qwen3.8-flash`, `qwen4-max`,
+`deepseek-v4.1-flash`, `qwen3.8-flash`, `qwen4-max`,
 `kimi-k3.1-pro`, `minimax-m4`, `minimax-m3.1-flash`, `mimo-v2.6-pro`,
 `mimo-v2.6-flash`, `step-5`, `hy4`, and `hy4-flash`.
 Haiku supports `[low]`, `[medium]`, `[high]`, `[xhigh]`, and `[max]`, for example
@@ -94,9 +94,8 @@ replayed on tool continuation. See the [Go model catalog](https://github.com/ano
 and [Messages protocol](https://help.aliyun.com/en/model-studio/anthropic-api-messages).
 
 GLM (5.3, 5.3 Flash, 5.4) and DeepSeek Flash support `[low]`, `[high]`, and `[max]`
-reasoning effort suffixes, for example `deepseek-v4.1-flash[max]`; DeepSeek Pro
-supports `[high]` and `[max]`. A bare model id leaves effort at the server
-default. Requests use the gateway's standard `reasoning_effort` parameter;
+reasoning effort suffixes, for example `deepseek-v4.1-flash[max]`.
+A bare model id leaves effort at the server default. Requests use the gateway's standard `reasoning_effort` parameter;
 native `thinking` / `clear_thinking` fields are omitted because some Go
 upstreams reject them. GLM uses temperature 1 and DeepSeek omits temperature.
 Step 5 uses `/chat/completions` with Bearer authentication and
@@ -126,7 +125,7 @@ is the one to use.
 Kimi K3.1 Pro and MiMo V2.6 register a 1,048,576-token window, Hy4 983,040 (its
 max input), every other model 1,000,000. All are still capped by
 `thread.contextWindowTokens`. Image input is enabled for every model except
-`glm-5.3`, `glm-5.4` and `deepseek-v4-pro`. GLM-5.4 is documented as multimodal,
+`glm-5.3` and `glm-5.4`. GLM-5.4 is documented as multimodal,
 but on every route it answered a solid-red test image with the wrong color or
 said it saw no image (measured 2026-12-12), so it is registered text-only.
 

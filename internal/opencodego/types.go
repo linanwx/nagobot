@@ -51,7 +51,6 @@ var catalog = []Model{
 	{"glm-5.3-flash", 1000000, true, []string{"low", "high", "max"}},
 	{"glm-5.3", 1000000, false, []string{"low", "high", "max"}},
 	{"deepseek-v4.1-flash", 1000000, true, []string{"low", "high", "max"}},
-	{"deepseek-v4-pro", 1000000, false, []string{"high", "max"}},
 	// glm-5.4 answered a solid red image "Black" on this route (2026-12-12),
 	// so it is not registered for vision; see provider/zhipu.go.
 	{"glm-5.4", 1000000, false, []string{"low", "high", "max"}},

@@ -104,7 +104,7 @@ func TestCacheRateNeverExceeds100MixedProviders(t *testing.T) {
 
 	// Reliable provider: modest cache.
 	store.Record(TurnRecord{
-		Timestamp: now, Provider: "deepseek", Model: "deepseek-v4-pro",
+		Timestamp: now, Provider: "deepseek", Model: "deepseek-flash",
 		SessionKey: "discord:mix", AccPromptTokens: 1000, AccCachedTokens: 800,
 	})
 	// Unreliable provider in the SAME session: large cached, no eligible.

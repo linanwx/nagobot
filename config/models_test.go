@@ -8,13 +8,13 @@ import (
 
 func TestFindModelRule(t *testing.T) {
 	rules := []ModelRule{
-		{Type: ModelRuleSpecialty, Name: "chat", Provider: "deepseek", ModelType: "deepseek-v4-pro"},
+		{Type: ModelRuleSpecialty, Name: "chat", Provider: "deepseek", ModelType: "deepseek-flash"},
 		{Type: ModelRuleSession, Name: "cli", Provider: "openrouter", ModelType: "x"},
 	}
 	if r := FindModelRule(rules, ModelRuleSession, "cli"); r == nil || r.Provider != "openrouter" {
 		t.Errorf("session rule not found: %+v", r)
 	}
-	if r := FindModelRule(rules, ModelRuleSpecialty, "chat"); r == nil || r.ModelType != "deepseek-v4-pro" {
+	if r := FindModelRule(rules, ModelRuleSpecialty, "chat"); r == nil || r.ModelType != "deepseek-flash" {
 		t.Errorf("specialty rule not found: %+v", r)
 	}
 	if r := FindModelRule(rules, ModelRuleAgent, "chat"); r != nil {
@@ -67,7 +67,7 @@ func TestModelRuleYAMLRoundTrip(t *testing.T) {
 - type: specialty
   name: chat
   provider: deepseek
-  modelType: deepseek-v4-pro
+  modelType: deepseek-flash
 - type: session
   name: discord:123
   provider: openrouter
