@@ -33,7 +33,7 @@ summary: One sentence, under 200 characters, saying what this note holds.
 
 1. **Look at what is already there.** `grep` for `^title:|^summary:` across the pins directory (`include: "*.md"`) to get every existing pin's subject in one call. If the directory is empty, skip to step 4.
 2. **Decide: merge or create.** Judge from the titles and summaries alone whether one existing pin already covers this subject. Same subject → merge. Related but distinct subject → new file. When it is genuinely a toss-up, create a new file: two notes are easy to merge later, one wrongly-merged note has lost its structure.
-3. **If merging**, `read_file` that pin, then `write_file` the merged version back over it:
+3. **If merging**, `read_file` that pin, then edit it with `edit_file`:
    - Keep every fact the existing note holds. You are adding to a record, not rewriting it — nothing already filed may be dropped because it did not appear in the new material.
    - Fold the new material in where it belongs rather than appending a second copy of everything. Contradictions are not silently resolved: keep both readings and say which is newer.
    - Reorganize the body if that makes the combined note readable — headings, lists, a short lead paragraph.
