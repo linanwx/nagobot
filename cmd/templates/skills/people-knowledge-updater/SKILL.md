@@ -67,13 +67,15 @@ read_file: {{WORKSPACE}}/system/people_knowledge.md
 - Drop entries that never carried real signal — don't pad the file with empty names.
 - **Retire what fails the bar in step 3.** That bar governs the whole file, not just this run's findings: a public-figure section left behind by an earlier run is deleted the next time you write the file, even when this run's conversation never mentioned them. Fold anything still worth keeping into the relevant user's own section before removing it.
 
-## 5. Write the file
+## 5. Save the file
+
+Edit the file with `edit_file`, `old_text` copied from your step 4 `read_file` output. Use `write_file` only when the file does not exist yet.
 
 ```
-write_file: {{WORKSPACE}}/system/people_knowledge.md
+edit_file: {{WORKSPACE}}/system/people_knowledge.md
 ```
 
-Use this exact format:
+The file uses this exact format:
 
 ```markdown
 # People Knowledge

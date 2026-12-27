@@ -211,7 +211,7 @@ This is a BACKGROUND task. You will NOT message the user.
 
    For a file that does match:
 
-   - **Update it when the conversation stated the new state outright** — "牛奶买到了", "the deadline moved to the 14th", "we settled on option B". `read_file` it, make that one correction, `write_file` it back.
+   - **Update it when the conversation stated the new state outright** — "牛奶买到了", "the deadline moved to the 14th", "we settled on option B". `read_file` it and make that one correction with `edit_file`.
    - **Before writing a key third-party fact into a tracked file, apply step 3's tool-verification gate.** A claim in an earlier answer is not a user-confirmed correction. If it cannot be verified, do not persist it as fact in the file or its catalog description.
    - **When the conversation only implied it**, change nothing: a doubt raised, a number questioned but not corrected, a plan discussed but not decided. Leave the file alone and let the dream you wrote in step 3 carry it, so a waking turn with the user present can settle it.
 
