@@ -44,13 +44,14 @@ func (e *IncompleteToolCallError) LogFields() []any {
 	}
 }
 
-// checkToolCall returns nil when the call has an id, a name and a JSON object
-// as arguments.
+// checkToolCall returns nil when the call has an id and a name. Arguments are
+// passed through as received: the runner answers malformed ones with a tool
+// error, so the model can send the call again.
 func checkToolCall(call ToolCall, kind string, index, count int, response *Response) error {
-	problem, offset := toolInputProblem(call.Arguments)
-	if call.ID != "" && call.Name != "" && problem == "" {
+	if call.ID != "" && call.Name != "" {
 		return nil
 	}
+	problem, offset := toolInputProblem(call.Arguments)
 	name := []rune(call.Name)
 	if len(name) > maxLoggedToolName {
 		name = name[:maxLoggedToolName]
@@ -82,7 +83,11 @@ func toolInputProblem(arguments string) (string, int64) {
 	return "", 0
 }
 
-func validToolInput(arguments string) bool {
-	problem, _ := toolInputProblem(arguments)
-	return problem == ""
+// historicalArguments returns the arguments to replay for a past tool call,
+// "{}" when the stored ones are not a JSON object.
+func historicalArguments(arguments string) string {
+	if problem, _ := toolInputProblem(arguments); problem != "" {
+		return "{}"
+	}
+	return arguments
 }

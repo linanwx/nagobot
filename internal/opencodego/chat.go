@@ -87,10 +87,10 @@ func chatRequest(req Request) (chatWireRequest, error) {
 			}
 		}
 		for _, tool := range message.ToolCalls {
-			if message.Role != "assistant" || tool.ID == "" || tool.Name == "" || !validToolInput(tool.Arguments) {
+			if message.Role != "assistant" || tool.ID == "" || tool.Name == "" {
 				return result, fmt.Errorf("invalid OpenCode Go historical tool call %q", tool.Name)
 			}
-			wire.ToolCalls = append(wire.ToolCalls, chatCall{ID: tool.ID, Type: "function", Function: chatFunction{Name: tool.Name, Arguments: tool.Arguments}})
+			wire.ToolCalls = append(wire.ToolCalls, chatCall{ID: tool.ID, Type: "function", Function: chatFunction{Name: tool.Name, Arguments: historicalArguments(tool.Arguments)}})
 		}
 		result.Messages = append(result.Messages, wire)
 	}

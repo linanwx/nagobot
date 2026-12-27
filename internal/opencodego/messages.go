@@ -127,10 +127,10 @@ func messagesRequest(req Request) (messagesWireRequest, error) {
 				content = append(content, messagesImage(image))
 			}
 			for _, call := range message.ToolCalls {
-				if role != "assistant" || call.ID == "" || call.Name == "" || !validToolInput(call.Arguments) {
-					return result, fmt.Errorf("invalid OpenCode Go tool input for %s", call.Name)
+				if role != "assistant" || call.ID == "" || call.Name == "" {
+					return result, fmt.Errorf("invalid OpenCode Go historical tool call %q", call.Name)
 				}
-				content = append(content, block(map[string]any{"type": "tool_use", "id": call.ID, "name": call.Name, "input": json.RawMessage(call.Arguments)}))
+				content = append(content, block(map[string]any{"type": "tool_use", "id": call.ID, "name": call.Name, "input": json.RawMessage(historicalArguments(call.Arguments))}))
 			}
 		}
 		// Anthropic requires alternating roles; adjacent user/tool records are
