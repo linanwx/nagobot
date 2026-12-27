@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,6 +91,7 @@ type openRouterModelMeta struct {
 	ThinkingOpts  []oaioption.RequestOption // thinking/reasoning mode activation
 	ProviderOrder []string                  // preferred upstream provider(s)
 	FixedSampling bool                      // vendor fixes sampling; never send temperature
+	Efforts       []string                  // tiers registered as "model[effort]" aliases
 }
 
 var openRouterModels = map[string]openRouterModelMeta{
@@ -101,12 +103,9 @@ var openRouterModels = map[string]openRouterModelMeta{
 	// costs ~36x on tool-calling turns specifically (see zhipu.go, which
 	// carries the full measurement and what it did to production).
 	//
-	// The tier is now chosen per routing rule by a bracket suffix on the NATIVE
-	// route only ("glm-5.3-flash[low]"). This route has no bracket parsing at
-	// all — openRouterModels is keyed on the bare modelType and modelName goes
-	// on the wire verbatim — so a bracketed type here would both miss its meta
-	// (losing the upstream pin) and 404. Adding it means teaching this provider
-	// parseModelEffort, which no OpenRouter model needs today.
+	// The tier is chosen per routing rule by a bracket suffix on the NATIVE
+	// route only ("glm-5.3-flash[low]"): neither entry declares Efforts, so no
+	// bracketed alias is registered for them here.
 	//
 	// The upstream pin is separate and load-bearing on day one: Z.AI and Novita
 	// both serve fp8, but a Cloudflare host is already listed at quantization
@@ -206,17 +205,44 @@ var openRouterModels = map[string]openRouterModelMeta{
 	"moonshotai/kimi-k3.1-pro": {
 		ProviderOrder: []string{"moonshotai"},
 	},
-	// No ThinkingOpts: reasoning is always on and the vendor default is max.
+	// Reasoning is always on and the vendor default is max. The bare id sends
+	// no effort; a bracket ("moonshotai/kimi-k3.2-flash[low]") picks a tier.
 	// Moonshot fixes temperature at 1.0 for this model and documents that
 	// requests must omit it.
 	"moonshotai/kimi-k3.2-flash": {
 		ProviderOrder: []string{"moonshotai"},
 		FixedSampling: true,
+		Efforts:       []string{"low", "medium", "high", "xhigh", "max"},
 	},
 }
 
+// withOpenRouterEfforts registers one "model[effort]" alias per declared tier,
+// with the base model's capabilities and window. The capability lists are keyed
+// on the alias, so an alias missing from VisionModels would drop every image.
+func withOpenRouterEfforts(reg ProviderRegistration) ProviderRegistration {
+	expand := func(models []string) []string {
+		var out []string
+		for _, m := range models {
+			out = append(out, m)
+			for _, e := range openRouterModels[m].Efforts {
+				out = append(out, m+"["+e+"]")
+			}
+		}
+		return out
+	}
+	for _, m := range reg.Models {
+		for _, e := range openRouterModels[m].Efforts {
+			reg.ContextWindows[m+"["+e+"]"] = reg.ContextWindows[m]
+		}
+	}
+	reg.Models = expand(reg.Models)
+	reg.VisionModels = expand(reg.VisionModels)
+	reg.AudioModels = expand(reg.AudioModels)
+	return reg
+}
+
 func init() {
-	RegisterProvider("openrouter", ProviderRegistration{
+	RegisterProvider("openrouter", withOpenRouterEfforts(ProviderRegistration{
 		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.2-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		VisionModels: []string{"z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.2-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		AudioModels:  []string{"google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
@@ -259,7 +285,7 @@ func init() {
 		Constructor: func(apiKey, apiBase, modelType, modelName string, maxTokens int, temperature float64) Provider {
 			return newOpenRouterProvider(apiKey, apiBase, modelType, modelName, maxTokens, temperature)
 		},
-	})
+	}))
 }
 
 // OpenRouterProvider implements the Provider interface for OpenRouter.
@@ -267,7 +293,9 @@ type OpenRouterProvider struct {
 	apiKey      string
 	apiBase     string
 	modelName   string
-	modelType   string
+	modelType   string // nagobot-facing alias (may carry an [effort] bracket)
+	effort      string // tier from the bracket; "" = send the model's defaults
+	meta        openRouterModelMeta
 	maxTokens   int
 	temperature float64
 	client      openai.Client
@@ -277,6 +305,14 @@ type OpenRouterProvider struct {
 func newOpenRouterProvider(apiKey, apiBase, modelType, modelName string, maxTokens int, temperature float64) *OpenRouterProvider {
 	if modelName == "" {
 		modelName = modelType
+	}
+	// The bracket never reaches the wire, and the meta (upstream pin included)
+	// is keyed on the bare id.
+	modelName, _ = parseModelEffort(modelName)
+	base, effort := parseModelEffort(modelType)
+	meta := openRouterModels[base]
+	if !slices.Contains(meta.Efforts, effort) {
+		effort = ""
 	}
 
 	baseURL := normalizeSDKBaseURL(apiBase, openRouterAPIBase, "/chat/completions")
@@ -293,6 +329,8 @@ func newOpenRouterProvider(apiKey, apiBase, modelType, modelName string, maxToke
 		apiBase:     baseURL,
 		modelName:   modelName,
 		modelType:   modelType,
+		effort:      effort,
+		meta:        meta,
 		maxTokens:   maxTokens,
 		temperature: temperature,
 		client:      client,
@@ -635,7 +673,7 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 		return nil, fmt.Errorf("failed to convert messages: %w", err)
 	}
 
-	meta := openRouterModels[p.modelType]
+	meta := p.meta
 	thinkingEnabled := len(meta.ThinkingOpts) > 0
 	logger.Info(
 		"openrouter request",
@@ -643,6 +681,7 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 		"modelType", p.modelType,
 		"modelName", p.modelName,
 		"thinkingEnabled", thinkingEnabled,
+		"reasoningEffort", p.effort,
 		"toolCount", len(req.Tools),
 		"inputChars", inputChars,
 	)
@@ -661,6 +700,9 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 
 	requestOpts := []oaioption.RequestOption{}
 	requestOpts = append(requestOpts, meta.ThinkingOpts...)
+	if p.effort != "" {
+		requestOpts = append(requestOpts, oaioption.WithJSONSet("reasoning", map[string]any{"effort": p.effort}))
+	}
 	if len(meta.ProviderOrder) > 0 {
 		requestOpts = append(requestOpts,
 			oaioption.WithJSONSet("provider.order", meta.ProviderOrder),
@@ -710,6 +752,14 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 		}
 		reasoningDetails := extractReasoningDetails(rawMessage)
 		finalContent := choice.Message.Content
+		// Cut off while still reasoning: the reasoning is not an answer, so
+		// the fallback below must not deliver it as one.
+		if choice.FinishReason == "length" && strings.TrimSpace(finalContent) == "" && len(toolCalls) == 0 {
+			logger.Error("openrouter output limit reached before any answer", "provider", "openrouter",
+				"modelType", p.modelType, "maxTokens", p.maxTokens, "reasoningTokens", reasoningTokens)
+			adapter.SetError(fmt.Errorf("%s reached the output limit (%d tokens) before writing an answer; use a lower reasoning tier or raise thread.maxTokens", p.modelType, p.maxTokens))
+			return
+		}
 		finalContent = resolveContentWithReasoningFallback(finalContent, reasoningText, "openrouter", toolCalls)
 
 		cachedTokens := chatResp.Usage.PromptTokensDetails.CachedTokens
