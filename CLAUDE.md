@@ -36,7 +36,7 @@ The `/init` command is intercepted in the Dispatcher and executed directly via `
 
 ### Thread Manager (`thread/manager.go`)
 
-Schedules up to 16 concurrent threads. `Manager.Wake(sessionKey, msg)` creates a thread if needed and enqueues the message. The Run() loop picks runnable threads and calls `RunOnce()`. Idle threads are GC'd after 3 hours.
+Schedules up to 16 concurrent threads. `Manager.Wake(sessionKey, msg)` creates a thread if needed and enqueues the message. The Run() loop picks runnable threads and calls `RunOnce()`. Idle threads are GC'd after 3 hours. At startup `LoadRecentSessions` loads every session whose last message is under an hour old, keeping that time as `lastActiveAt`, so the idle compression scan, which only sees loaded threads, still reaches it.
 
 ### Thread Execution (`thread/run.go`, `thread/wake.go`, `thread/runner.go`)
 
