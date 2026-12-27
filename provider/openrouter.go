@@ -89,6 +89,7 @@ const (
 type openRouterModelMeta struct {
 	ThinkingOpts  []oaioption.RequestOption // thinking/reasoning mode activation
 	ProviderOrder []string                  // preferred upstream provider(s)
+	FixedSampling bool                      // vendor fixes sampling; never send temperature
 }
 
 var openRouterModels = map[string]openRouterModelMeta{
@@ -205,12 +206,19 @@ var openRouterModels = map[string]openRouterModelMeta{
 	"moonshotai/kimi-k3.1-pro": {
 		ProviderOrder: []string{"moonshotai"},
 	},
+	// No ThinkingOpts: reasoning is always on and the vendor default is max.
+	// Moonshot fixes temperature at 1.0 for this model and documents that
+	// requests must omit it.
+	"moonshotai/kimi-k3.2-flash": {
+		ProviderOrder: []string{"moonshotai"},
+		FixedSampling: true,
+	},
 }
 
 func init() {
 	RegisterProvider("openrouter", ProviderRegistration{
-		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
-		VisionModels: []string{"z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		Models:       []string{"z-ai/glm-5.3", "z-ai/glm-5.3-flash", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.2-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
+		VisionModels: []string{"z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash", "minimax/minimax-m3", "minimax/minimax-m4", "minimax/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.2-flash", "google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "openai/gpt-5.4-mini", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		AudioModels:  []string{"google/gemini-3.8-flash", "google/gemini-3.5-flash-lite", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash"},
 		ContextWindows: map[string]int{
 			// 1000000, not the 262144 this line carried from 2026-06 (d574abb,
@@ -225,10 +233,11 @@ func init() {
 			// serves 1,048,576 and the vendor doc says "1M 上下文窗口"; 1000000
 			// is what the native zhipu routes register, and one model must not
 			// carry two different windows on two routes.
-			"z-ai/glm-5.3":             1000000,
-			"z-ai/glm-5.3-flash":       1000000,
-			"z-ai/glm-5.4":             1000000,
-			"moonshotai/kimi-k3.1-pro": 1048576,
+			"z-ai/glm-5.3":               1000000,
+			"z-ai/glm-5.3-flash":         1000000,
+			"z-ai/glm-5.4":               1000000,
+			"moonshotai/kimi-k3.1-pro":   1048576,
+			"moonshotai/kimi-k3.2-flash": 1048576,
 			// 1000000, not the catalog's 1048576: the vendor documents 1M and
 			// the native deepseek route registers 1000000, and one model must
 			// not carry two different windows on two routes.
@@ -646,7 +655,7 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 	if p.maxTokens > 0 {
 		chatReq.MaxTokens = openai.Int(int64(p.maxTokens))
 	}
-	if p.temperature != 0 {
+	if p.temperature != 0 && !meta.FixedSampling {
 		chatReq.Temperature = openai.Float(p.temperature)
 	}
 

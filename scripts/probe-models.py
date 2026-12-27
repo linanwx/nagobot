@@ -125,6 +125,7 @@ CASES = [
     ("moonshot-global", "kimi-k3.1-pro", ["none", "low", "high", "max"], True, {}, None),
     ("opencode-go", "kimi-k3.1-pro", ["low", "high", "max"], False, {}, None),
     ("openrouter", "moonshotai/kimi-k3.1-pro", ["low", "high", "max"], False, {}, "moonshotai"),
+    ("openrouter", "moonshotai/kimi-k3.2-flash", ["low", "medium", "high", "xhigh", "max"], False, {}, "moonshotai"),
 
     ("opencode-go", "minimax-m4", ["low", "medium", "high", "xhigh", "max"], True, {}, None),
     ("openrouter", "minimax/minimax-m4", ["low", "high", "max"], False, {}, "minimax"),
