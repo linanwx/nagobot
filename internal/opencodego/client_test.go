@@ -407,7 +407,7 @@ func TestModelValidationAndCatalogIsolation(t *testing.T) {
 	if !ok || info.Efforts[0] != "low" {
 		t.Fatal("catalog exposed mutable slice")
 	}
-	for _, req := range []Request{{Model: "unrecognized"}, {Model: "deepseek-v4-pro", Effort: "low"}, {Model: "glm-5.3", Messages: []Message{{Role: "user", Images: []Image{{}}}}}} {
+	for _, req := range []Request{{Model: "unrecognized"}, {Model: "deepseek-v4.1-flash", Effort: "medium"}, {Model: "glm-5.3", Messages: []Message{{Role: "user", Images: []Image{{}}}}}} {
 		if _, err := NewClient("key", "").Chat(context.Background(), "", req, nil); err == nil {
 			t.Fatalf("invalid model request accepted: %+v", req)
 		}

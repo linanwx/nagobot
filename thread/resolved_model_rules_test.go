@@ -24,8 +24,8 @@ func TestResolvedModelConfig_Precedence(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeAgent(t, dir, "writer", "[pdf, toolcall]")              // multi-specialty
-	writeAgent(t, dir, "implicit", "[deepseek/deepseek-v4-pro]") // legacy implicit-route form
+	writeAgent(t, dir, "writer", "[pdf, toolcall]")             // multi-specialty
+	writeAgent(t, dir, "implicit", "[deepseek/deepseek-flash]") // legacy implicit-route form
 	reg := agent.NewRegistry(ws)
 
 	newThread := func(agentName, sessionKey string, rules []config.ModelRule) *Thread {
@@ -91,7 +91,7 @@ func TestResolvedModelConfig_Precedence(t *testing.T) {
 	})
 
 	t.Run("implicit provider/model route dropped", func(t *testing.T) {
-		// agent specialty "deepseek/deepseek-v4-pro" no longer auto-routes; with no
+		// agent specialty "deepseek/deepseek-flash" no longer auto-routes; with no
 		// matching specialty rule it falls to default (nil).
 		if mc := newThread("implicit", "sess-1", nil).resolvedModelConfig(); mc != nil {
 			t.Fatalf("implicit route should be gone, got %+v", mc)

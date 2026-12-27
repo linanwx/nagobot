@@ -17,7 +17,7 @@ func TestBuildAgentsPrompt_RoutingAndGaps(t *testing.T) {
 		{Name: "helper", Description: "Generic helper"},
 	}
 	rules := []config.ModelRule{
-		{Type: "specialty", Name: "chat", Provider: "deepseek", ModelType: "deepseek-v4-pro"},
+		{Type: "specialty", Name: "chat", Provider: "deepseek", ModelType: "deepseek-flash"},
 		// audio routed to a genuinely audio-capable registered model.
 		{Type: "specialty", Name: "audio", Provider: "openrouter", ModelType: "google/gemini-3.5-flash-lite"},
 		// image left unrouted → falls to non-vision default → gap.
@@ -26,7 +26,7 @@ func TestBuildAgentsPrompt_RoutingAndGaps(t *testing.T) {
 
 	for _, want := range []string{
 		"- soul: Main persona",
-		"routing: deepseek/deepseek-v4-pro (via specialty chat)",
+		"routing: deepseek/deepseek-flash (via specialty chat)",
 		"routing: default (no rule for specialty image)",
 		"requires a vision-capable model",
 		"set-model --type image --provider <provider> --model <vision-capable model>",
