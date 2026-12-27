@@ -36,7 +36,7 @@ You keep working files in this session's workspace (`{{SESSIONDIR}}`). Over time
    ```
    When unsure, keep it active — archiving is reversible, but don't churn files that are obviously still in use.
 
-4. **Write `{{SESSIONDIR}}/file-track.md`** with `write_file` (overwrite the whole file). Group the **active** files into sensible categories, and for each give: the filename, a one-line description of its content, and **when to use it**. End with a short note of what you archived this run. Use the language the user predominantly speaks. Suggested shape:
+4. **Update `{{SESSIONDIR}}/file-track.md`** with `edit_file`: add a line for each new file, change the lines whose description changed, and remove the lines of archived files. Use `write_file` only when the file does not exist yet. Group the **active** files into sensible categories, and for each give: the filename, a one-line description of its content, and **when to use it**. End with a short note of what you archived this run. Use the language the user predominantly speaks. Suggested shape:
 
    ```markdown
    # File Track
@@ -61,6 +61,6 @@ You keep working files in this session's workspace (`{{SESSIONDIR}}`). Over time
 
 - NEVER touch the system files/dirs listed above — only your own work files.
 - Archive by **moving** to `archive/` (recoverable); do not `rm`.
-- `write_file` MUST overwrite `file-track.md` completely — it is the single current catalog, not an append log.
+- Edit `file-track.md` with `edit_file`, one change at a time — it is the single current catalog, not an append log.
 - Keep descriptions concrete and the "when to use" actionable.
 - Keep `file-track.md` under 3000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, merge related files into one line or archive what is no longer used. If it is far over, cut 5% of its current tokens.
