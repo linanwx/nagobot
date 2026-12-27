@@ -105,6 +105,7 @@ checked to within 0.1.
 | Kimi K3 | +19.7\* | `moonshot-cn` / `moonshot-global` |
 | GLM-5.4 | +17.2 | `zhipu-cn` / `zhipu-global` / `openrouter` / `opencode-go` |
 | MiniMax-M4 | +16.4 | `openrouter` / `opencode-go` |
+| Kimi K3.2 Flash | +16.0 (checked 2026-12-27) | `openrouter` (`moonshotai/kimi-k3.2-flash`) |
 | Claude Haiku 5.5 | +12.3 | `opencode-go` |
 | GLM-5.3 | +6.0 | `zhipu-cn` / `zhipu-global` / `opencode-go` |
 | Hy4 | +5.4 | `opencode-go` (`hy4`) |
