@@ -157,7 +157,7 @@ Before writing anything, ask one question: **will a future turn plausibly act be
    - Keep the `## Reflection Log` bounded: only when it exceeds 20 entries, merge or delete the oldest 10 (keeping the ~10 most recent). Do this in a batch when it crosses 20 — do NOT prune every pass.
    - **Keep every entry to one line of at most 200 characters.** An entry that is growing into a block is material that took the wrong destination — move it out per step 5 and leave behind at most the one-line rule.
    - If the file is over 10000 tokens after your update (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`), consolidate: merge similar entries, remove outdated observations, compress verbose entries, and move any surviving block of material out per step 5. If it is far over, cut 5% of its current tokens.
-   - Keep `{{SESSIONDIR}}/file-track.md` under 3000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`). If it is far over, cut 5% of its current tokens.
+   - Keep `{{SESSIONDIR}}/file-track.md` under 3000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`). If it is far over, cut 5% of its current tokens. Cut by progressive disclosure: move details into a separate file and keep only an index entry for it in file-track.md.
    - Write in the same language the user predominantly uses in conversation.
    - Save with `edit_file`, `old_text` copied from your `read_file` output. Use `write_file` only to create the file.
    - On every pass, after saving or with nothing to save, list every line over 200 characters:
