@@ -101,15 +101,22 @@ export async function fetchSession(
   return res.json();
 }
 
-// --- live system prompt (rebuilt from the in-memory thread) ---
+// --- system prompt + the files the agent reads its context from ---
+
+export type SystemPromptFile = {
+  path: string;
+  content: string;
+  tokens: number;
+};
 
 export type SystemPromptInfo = {
   key: string;
   prompt: string;
-  // False when no thread is loaded for the key — threads are GC'd after 3h
-  // idle, and the prompt only exists as a build off live thread state.
+  // False when the session's agent cannot be resolved.
   available: boolean;
   tokens: number;
+  // Empty when the agent gets everything in the prompt itself.
+  files: SystemPromptFile[];
 };
 
 export async function fetchSystemPrompt(key: string): Promise<SystemPromptInfo> {
@@ -123,6 +130,7 @@ export async function fetchSystemPrompt(key: string): Promise<SystemPromptInfo> 
     prompt: typeof data?.prompt === "string" ? data.prompt : "",
     available: data?.available === true,
     tokens: typeof data?.tokens === "number" ? data.tokens : 0,
+    files: Array.isArray(data?.files) ? (data.files as SystemPromptFile[]) : [],
   };
 }
 

@@ -305,6 +305,7 @@ By default an agent that can read no longer receives its context in the system p
 - **Cost trade-off: no cross-session prefix sharing for this context.** The bound content now sits after the first wake, which differs per session, so a new session or dispatched child pays its context (~the old system prompt) uncached once, where the injected layout shared it through `cacheRootSessionKey`. Within a session it caches as before, and it no longer moves when the calendar or a memory file changes.
 - **Who stays on the injected layout**: tool-less agents (`disable_tools`, the quote/progress/preview siblings), `stateless` agents (they would re-read everything every turn), and external executors. `thread.injectedContext: true` in config.yaml switches every agent back, hot-reloaded per turn.
 - Virtual files are read-only (`write_file` / `edit_file` refuse `nagobot://`).
+- The web console's system prompt dialog (`Manager.SystemPrompt`) shows the prompt the turn sends (`turnPrompt`) and each bound file's current content. It renders on an unregistered thread, so it works for a session with no loaded thread and loads none.
 
 ### Model Resolution (`config/models.go`, `thread/run.go:resolvedModelConfig`)
 

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/logger"
 	"github.com/linanwx/nagobot/provider"
 	"github.com/linanwx/nagobot/session"
@@ -373,16 +374,58 @@ func (m *Manager) Skills() []*skills.Skill {
 	return m.cfg.Skills.List()
 }
 
-// SystemPrompt builds the current system prompt for the thread identified by
-// sessionKey. Returns ("", false) if no thread is loaded for that key.
-func (m *Manager) SystemPrompt(sessionKey string) (string, bool) {
+// PromptView is the system prompt a session's agent is sent, plus the bound
+// files it reads its context from. Files is empty for an agent on the injected
+// layout, whose prompt carries everything.
+type PromptView struct {
+	Prompt string
+	Files  []PromptFile
+}
+
+// PromptFile is one bound file with its current content.
+type PromptFile struct {
+	Path    string
+	Content string
+}
+
+// SystemPrompt renders the current prompt view of sessionKey. It builds on a
+// thread of its own that is never registered, so it needs no loaded thread,
+// loads none, and does not touch the agent a running turn is using. Returns
+// false if the session's agent cannot be resolved.
+func (m *Manager) SystemPrompt(sessionKey string) (PromptView, bool) {
+	agentName := ""
 	m.mu.Lock()
-	t, ok := m.threads[sessionKey]
+	live := m.threads[sessionKey]
 	m.mu.Unlock()
-	if !ok {
-		return "", false
+	if live != nil {
+		live.mu.Lock()
+		if live.Agent != nil {
+			agentName = live.Agent.Name
+		}
+		live.mu.Unlock()
 	}
-	return t.buildSystemPrompt(), true
+	if agentName == "" && m.cfg.DefaultAgentFor != nil {
+		agentName = m.cfg.DefaultAgentFor(sessionKey)
+	}
+	a, err := m.cfg.Agents.New(agentName)
+	if err != nil {
+		logger.Warn("system prompt view: agent not resolved", "key", sessionKey, "agent", agentName, "err", err)
+		return PromptView{}, false
+	}
+	t := &Thread{mgr: m, sessionKey: sessionKey, Agent: a}
+	t.tools = t.buildTools()
+
+	fileMode := t.fileContextMode()
+	view := PromptView{Prompt: t.turnPrompt(fileMode).Joined()}
+	if fileMode {
+		for _, f := range t.boundContextFiles() {
+			// Same rule as the wake's context_files: an empty file is not offered.
+			if content, ok := ctxfiles.Content(f); ok {
+				view.Files = append(view.Files, PromptFile{Path: f.Path, Content: content})
+			}
+		}
+	}
+	return view, true
 }
 
 // ToolDefs returns the current tool definitions for the thread identified by

@@ -95,11 +95,12 @@ export const en = {
     includePreCompression: "Include pre-compression content",
     systemPrompt: "System prompt",
     systemPromptLive:
-      "Rebuilt now from live thread state — close to, but not a recording of, what any past turn sent.",
+      "Rendered from the current state: the system prompt sent to the model, then the hook files it reads itself. Not a recording of a past turn.",
+    systemPromptFiles: "{{count}} hook files",
     expandAll: "Expand all",
     collapseAll: "Collapse all",
     systemPromptUnavailable:
-      "No thread is loaded for this session, so there is no prompt to build. Threads are collected after 3h idle — send a message to load one, then refresh.",
+      "This session's agent could not be found, so there is no prompt to build.",
     backTo: "Back to {{key}}",
     childSessions: "Child sessions",
     noChildSessions: "No child sessions",

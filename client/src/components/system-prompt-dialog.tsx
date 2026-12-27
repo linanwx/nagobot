@@ -24,26 +24,46 @@ import {
 import { fetchSystemPrompt, type SystemPromptInfo } from "@/lib/api";
 import { splitPromptSections } from "@/lib/prompt-sections";
 
-// Live system prompt inspector, restoring the pre-React dashboard's
-// "SYSTEM PROMPT (LIVE)" panel. Deliberately raw: the prompt is markdown, but
+// System prompt inspector: the prompt the model is sent, then one row per bound
+// ("hook") file it reads its context from. An agent on the injected layout has
+// no files; its prompt carries everything and is split instead. Deliberately raw: the prompt is markdown, but
 // rendering it would hide exactly what this view exists to show — literal
 // section boundaries, stray whitespace, an unresolved {{PLACEHOLDER}}.
 //
-// It is split into collapsed sections (lib/prompt-sections.ts) because the
-// whole thing runs to 60K+ chars: one <pre> was a wall nobody could navigate,
-// least of all on a phone. Each section still shows its exact raw text.
+// Everything sits in collapsed rows because the whole thing runs to 60K+ chars.
+// Each row shows its exact raw text.
 // Collapsed sections are not in the DOM, so browser find only searches what
 // is open; "Expand all" restores the old whole-text search, and Copy always
-// copies the complete prompt.
+// copies everything shown.
 //
-// The value is a *rebuild off current thread state*, not a recording of what
+// The value is *rendered from current state*, not a recording of what
 // any past turn actually sent: {{DATE}}, USER.md, the skill list and the
-// memory index all resolve at build time. It is the approximation the old UI
-// showed too — right for "why is the bot behaving like this", wrong for
+// memory index all resolve at build time — right for "why is the bot behaving like this", wrong for
 // "what exactly went out at 14:03". The header says so.
 
 function fmtTok(n: number): string {
   return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+}
+
+type Row = { title: string; detail: string; text: string };
+
+function promptRows(info: SystemPromptInfo, promptTitle: string): Row[] {
+  if (info.files.length === 0) {
+    return splitPromptSections(info.prompt).map((s) => ({
+      title: s.title,
+      detail: s.blockType,
+      text: s.text,
+    }));
+  }
+  return [
+    { title: promptTitle, detail: "", text: info.prompt },
+    ...info.files.map((f) => ({
+      // nagobot://agent stays whole; a real path is named by its file.
+      title: f.path.includes("://") ? f.path : (f.path.split(/[\\/]/).pop() ?? f.path),
+      detail: f.path,
+      text: f.content,
+    })),
+  ];
 }
 
 export function SystemPromptDialog({
@@ -93,8 +113,12 @@ export function SystemPromptDialog({
   }, [open]);
 
   const copy = useCallback(() => {
-    const text = info?.prompt;
-    if (!text || typeof navigator === "undefined" || !navigator.clipboard) return;
+    if (!info?.prompt) return;
+    const text = [
+      info.prompt,
+      ...info.files.map((f) => `===== ${f.path} =====\n${f.content}`),
+    ].join("\n\n");
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
     navigator.clipboard.writeText(text).then(
       () => {
         setCopied(true);
@@ -107,13 +131,17 @@ export function SystemPromptDialog({
   const hasPrompt = info != null && info.available && info.prompt !== "";
 
   const sections = useMemo(
-    () => (hasPrompt ? splitPromptSections(info.prompt) : []),
-    [hasPrompt, info],
+    () => (hasPrompt ? promptRows(info, t("chat.systemPrompt")) : []),
+    [hasPrompt, info, t],
   );
   // Open state is per section index; a refetch can change the section list,
   // so it resets with the prompt rather than pointing at the wrong section.
   const [openSet, setOpenSet] = useState<Set<number>>(new Set());
-  useEffect(() => setOpenSet(new Set()), [sections]);
+  useEffect(
+    // With files listed, the prompt itself is a few lines: show it open.
+    () => setOpenSet(new Set(info?.files.length ? [0] : [])),
+    [sections, info],
+  );
   const allOpen = sections.length > 0 && openSet.size === sections.length;
   const toggleAll = () =>
     setOpenSet(allOpen ? new Set() : new Set(sections.map((_, i) => i)));
@@ -130,10 +158,15 @@ export function SystemPromptDialog({
       <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("chat.systemPrompt")}</DialogTitle>
-          <DialogDescription className="font-mono text-xs">
+          <DialogDescription className="pe-6 font-mono text-xs">
             {sessionKey}
             {hasPrompt &&
               ` · ${info.prompt.length} chars · ~${fmtTok(info.tokens)} tok`}
+            {hasPrompt &&
+              info.files.length > 0 &&
+              ` · ${t("chat.systemPromptFiles", { count: info.files.length })} ~${fmtTok(
+                info.files.reduce((n, f) => n + f.tokens, 0),
+              )} tok`}
           </DialogDescription>
         </DialogHeader>
 
@@ -181,9 +214,6 @@ export function SystemPromptDialog({
         ) : info == null ? (
           <p className="text-muted-foreground text-sm">{t("common.loading")}</p>
         ) : !info.available ? (
-          // Threads are GC'd after 3h idle, and the prompt is built off live
-          // thread state — there is nothing on disk to fall back to. Say why
-          // rather than showing a blank panel.
           <p className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
             {t("chat.systemPromptUnavailable")}
           </p>
@@ -200,9 +230,9 @@ export function SystemPromptDialog({
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {sec.title || "—"}
                   </span>
-                  {sec.blockType && sec.blockType !== sec.title && (
-                    <span className="text-muted-foreground hidden shrink-0 font-mono text-[11px] sm:inline">
-                      {sec.blockType}
+                  {sec.detail && sec.detail !== sec.title && (
+                    <span className="text-muted-foreground hidden min-w-0 truncate font-mono text-[11px] sm:inline">
+                      {sec.detail}
                     </span>
                   )}
                   <span className="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
