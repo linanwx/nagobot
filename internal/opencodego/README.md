@@ -36,7 +36,10 @@ Step 5 and Hy4 cap output at those models' 65,536 token limit. Chat Completions 
 Both protocols send `User-Agent: nagobot/1.0` and `x-opencode-session`. Callers
 supply the stable conversation identifier; a client-local fallback is used for
 standalone requests. Comment-only and empty SSE events are keep-alives, not JSON.
-Corrupt payloads and streams missing terminal events remain errors. Only HTTP
+Corrupt payloads and streams missing terminal events remain errors, as does a
+tool call without an id or a name. Tool arguments are returned as received,
+valid JSON or not; in replayed history, arguments that are not a JSON object are
+sent as `{}`. Only HTTP
 and connection failures before generation begins can be retried.
 
 Haiku input usage includes uncached input, cache reads and cache writes in the

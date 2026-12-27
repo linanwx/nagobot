@@ -196,7 +196,6 @@ func TestStreamsRejectInvalidAndTruncatedData(t *testing.T) {
 		{"chat_eof", "glm-5.3", "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n"},
 		{"no_finish", "glm-5.3", "data: [DONE]\n\n"},
 		{"no_done", "glm-5.3", strings.Split(chatEnd, "data: [DONE]")[0]},
-		{"partial_tool", "glm-5.3", "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"bad\",\"arguments\":\"{\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"},
 		{"tool_length", "glm-5.3", "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"bad\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"},
 		{"stream_error", "glm-5.3", "event: error\ndata: {\"error\":{\"message\":\"failure\"}}\n\n"},
 		{"messages_eof", "claude-haiku-5-5", "event: ping\ndata: {\"type\":\"ping\"}\n\n"},
@@ -417,7 +416,7 @@ func TestModelValidationAndCatalogIsolation(t *testing.T) {
 			t.Errorf("invalid role accepted: %s", role)
 		}
 	}
-	if _, err := messagesRequest(Request{Messages: []Message{{Role: "assistant", ToolCalls: []ToolCall{{ID: "a", Name: "bad", Arguments: `{`}}}}}); err == nil {
-		t.Error("invalid historical arguments accepted")
+	if _, err := messagesRequest(Request{Messages: []Message{{Role: "assistant", ToolCalls: []ToolCall{{Name: "bad", Arguments: "{}"}}}}}); err == nil {
+		t.Error("historical tool call without an id accepted")
 	}
 }
