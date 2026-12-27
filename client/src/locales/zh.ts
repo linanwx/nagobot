@@ -93,11 +93,12 @@ export const zh = {
     includePreCompression: "包括压缩前内容",
     systemPrompt: "系统提示词",
     systemPromptLive:
-      "基于线程当前状态实时重建 —— 与历史某一轮实际发送的内容接近，但并非其录像。",
+      "按当前状态生成：先是发给模型的系统提示词，再是模型自己读取的 hook 文件。并非历史某一轮的录像。",
+    systemPromptFiles: "{{count}} 个 hook 文件",
     expandAll: "全部展开",
     collapseAll: "全部收起",
     systemPromptUnavailable:
-      "该会话没有加载中的线程，因而无从构建提示词。线程空闲 3 小时后会被回收 —— 发一条消息让它加载，然后点刷新。",
+      "找不到该会话使用的 agent，无法构建提示词。",
     backTo: "返回 {{key}}",
     childSessions: "子会话",
     noChildSessions: "暂无子会话",

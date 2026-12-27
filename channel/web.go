@@ -88,7 +88,7 @@ type WebChannel struct {
 	archivedMu sync.Mutex
 	archived   map[string]time.Time
 
-	systemPromptFn func(string) (string, bool)
+	systemPromptFn func(string) (thread.PromptView, bool)
 	toolDefsFn     func(string) ([]provider.ToolDef, bool)
 	contextUsageFn func(string) (thread.ContextUsage, bool)
 	skillsFn       func() []*skills.Skill
@@ -212,9 +212,9 @@ func NewWebChannel(cfg *config.Config, authMgr *auth.Manager) Channel {
 	return ch
 }
 
-// SetSystemPromptFn sets a callback that builds the current system prompt
-// for a given session key. Returns ("", false) if the thread is not in memory.
-func (w *WebChannel) SetSystemPromptFn(fn func(string) (string, bool)) {
+// SetSystemPromptFn sets a callback that renders the system prompt and bound
+// files of a given session key. Returns false if its agent cannot be resolved.
+func (w *WebChannel) SetSystemPromptFn(fn func(string) (thread.PromptView, bool)) {
 	w.systemPromptFn = fn
 }
 
@@ -1492,14 +1492,32 @@ type systemPromptResponse struct {
 	Prompt    string `json:"prompt,omitempty"`
 	Available bool   `json:"available"`
 	Tokens    int    `json:"tokens,omitempty"`
+	// Files are the bound files the agent reads its context from, in the order
+	// a wake lists them. Empty when the prompt carries everything.
+	Files []systemPromptFile `json:"files,omitempty"`
+}
+
+type systemPromptFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	Tokens  int    `json:"tokens"`
 }
 
 func (w *WebChannel) handleSystemPrompt(rw http.ResponseWriter, key string) {
 	resp := systemPromptResponse{Key: key}
 	if w.systemPromptFn != nil {
-		resp.Prompt, resp.Available = w.systemPromptFn(key)
-		if resp.Available && resp.Prompt != "" {
+		var view thread.PromptView
+		view, resp.Available = w.systemPromptFn(key)
+		resp.Prompt = view.Prompt
+		if resp.Prompt != "" {
 			resp.Tokens = thread.EstimateTextTokens(resp.Prompt)
+		}
+		for _, f := range view.Files {
+			resp.Files = append(resp.Files, systemPromptFile{
+				Path:    f.Path,
+				Content: f.Content,
+				Tokens:  thread.EstimateTextTokens(f.Content),
+			})
 		}
 	}
 	rw.Header().Set("Content-Type", "application/json")

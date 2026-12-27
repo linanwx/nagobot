@@ -206,13 +206,6 @@ func (t *Thread) clearIfStateless(cfg *ThreadConfig) {
 	}
 }
 
-// buildSystemPrompt assembles the system prompt from the active agent as one
-// string (static part first), for readers that show or forward it whole: the
-// web prompt viewer and an external executor's first prompt.
-func (t *Thread) buildSystemPrompt() string {
-	return t.buildSystemPromptParts().Joined()
-}
-
 // buildSystemPromptParts assembles the system prompt from the active agent,
 // split into the part that stays byte-identical across turns and the part
 // that changes on its own (see agent.Prompt).
