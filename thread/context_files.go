@@ -18,6 +18,7 @@ var (
 	promptBootstrap      = prompts.Declare("headers/bootstrap", prompts.OneLine())
 	promptHeaderWakeSrc  = prompts.Declare("headers/wake-sources", prompts.OneLine())
 	promptHeaderSessInfo = prompts.Declare("headers/session-info", prompts.OneLine())
+	promptWakeUnread     = prompts.Declare("wake/context-files-unread", prompts.OneLine())
 )
 
 // Virtual context files. Each renders the same text the injected layout puts
@@ -199,10 +200,12 @@ func sessionKind(key string) string {
 	}
 }
 
-// contextFilesField is the wake's context_files value.
+// contextFilesField is the wake's context_files value. Note is set only when
+// Unread is not empty.
 type contextFilesField struct {
 	Unread  []string `yaml:"unread,omitempty"`
 	Changed []string `yaml:"changed,omitempty"`
+	Note    string   `yaml:"note,omitempty"`
 }
 
 // withContextFiles adds the context_files field to a wake payload, listing
@@ -223,6 +226,9 @@ func withContextFiles(payload string, stale []ctxfiles.Entry) string {
 		} else {
 			field.Unread = append(field.Unread, e.Path)
 		}
+	}
+	if len(field.Unread) > 0 {
+		field.Note = promptWakeUnread.Text()
 	}
 	if err := sysmsg.AppendValue(mapping, "context_files", field); err != nil {
 		logger.Warn("context_files: encode failed", "err", err)

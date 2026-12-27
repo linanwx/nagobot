@@ -133,6 +133,35 @@ func TestBoundContextFilesAndFirstTurnReminder(t *testing.T) {
 	}
 }
 
+func TestContextFilesNoteOnlyWithUnread(t *testing.T) {
+	const note = "These files are not in your context, possibly due to compression. You may make mistakes if you keep ignoring these files."
+	const payload = "---\nsource: discord\nsender: user\n---\n\nhi"
+	unread := ctxfiles.Entry{Path: vfAgent, State: "unread"}
+	changed := ctxfiles.Entry{Path: vfCalendar, State: "changed"}
+
+	for name, tc := range map[string]struct {
+		stale []ctxfiles.Entry
+		want  bool
+	}{
+		"unread only":        {[]ctxfiles.Entry{unread}, true},
+		"unread and changed": {[]ctxfiles.Entry{unread, changed}, true},
+		"changed only":       {[]ctxfiles.Entry{changed}, false},
+	} {
+		wake := withContextFiles(payload, tc.stale)
+		t.Logf("%s:\n%s", name, wake)
+		if !tc.want {
+			if strings.Contains(wake, "note:") {
+				t.Errorf("%s: note present:\n%s", name, wake)
+			}
+			continue
+		}
+		// The note is the last line of context_files, the header's last field.
+		if !strings.Contains(wake, "    note: "+note+"\n---\n") {
+			t.Errorf("%s: note missing or not last:\n%s", name, wake)
+		}
+	}
+}
+
 func TestSlimWakeHeaderKeepsOnlyWhatChanges(t *testing.T) {
 	wake := buildWakePayload(WakeDiscord, "hello", "t1", "discord:alice", "/tmp/s", "via discord", "openrouter/google/gemini-3.8-flash", "soul", time.UTC, "user", "alice", "discord:1", "", "", "", time.Time{}, "", true)
 	for _, gone := range []string{"thread:", "session:", "session_dir:", "agent:", "delivery:", "action:", "supports_vision:"} {
