@@ -681,12 +681,7 @@ func (t *Thread) buildUserSection() string {
 	if text == "" {
 		return fmt.Sprintf("---\ntype: user_preference\nfile_path: %s\nprompt: %s\n---", absPath, promptHeaderUserPreference.Text())
 	}
-	prompt := promptHeaderUserPreference.Text()
-	lineCount := strings.Count(text, "\n") + 1
-	if lineCount > 200 {
-		prompt += " " + promptHeaderUserPreferenceOverlong.Text()
-	}
-	return fmt.Sprintf("---\ntype: user_preference\nfile_path: %s\nprompt: %s\n---\n\n%s", absPath, prompt, text)
+	return fmt.Sprintf("---\ntype: user_preference\nfile_path: %s\nprompt: %s\n---\n\n%s", absPath, promptHeaderUserPreference.Text(), text)
 }
 
 // clarifyMaxRunes caps the injected clarify.md. The list rides in every turn's

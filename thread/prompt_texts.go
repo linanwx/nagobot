@@ -66,10 +66,9 @@ var (
 // Headers of the per-session blocks injected into the system prompt: the
 // `prompt:` value of each block's YAML header, so one line.
 var (
-	promptHeaderUserPreference         = prompts.Declare("headers/user-preference", prompts.OneLine())
-	promptHeaderUserPreferenceOverlong = prompts.Declare("headers/user-preference-overlong", prompts.OneLine())
-	promptHeaderClarify                = prompts.Declare("headers/clarify", prompts.OneLine())
-	promptHeaderClarifyOverlong        = prompts.Declare("headers/clarify-overlong", prompts.OneLine())
-	promptHeaderFileTrack              = prompts.Declare("headers/file-track", prompts.OneLine())
-	promptHeaderMemoryIndex            = prompts.Declare("headers/memory-index", prompts.OneLine())
+	promptHeaderUserPreference  = prompts.Declare("headers/user-preference", prompts.OneLine())
+	promptHeaderClarify         = prompts.Declare("headers/clarify", prompts.OneLine())
+	promptHeaderClarifyOverlong = prompts.Declare("headers/clarify-overlong", prompts.OneLine())
+	promptHeaderFileTrack       = prompts.Declare("headers/file-track", prompts.OneLine())
+	promptHeaderMemoryIndex     = prompts.Declare("headers/memory-index", prompts.OneLine())
 )
