@@ -78,3 +78,22 @@ func checkKimiK32FlashBody(t *testing.T, effort string) {
 		t.Error("model should be vision-capable")
 	}
 }
+
+// TestOpenRouterTruncatedReasoningIsNotAnAnswer: a response cut off while the
+// model was still reasoning must fail, not deliver the reasoning as the reply.
+func TestOpenRouterTruncatedReasoningIsNotAnAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning\":\"let me think\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	const model = "moonshotai/kimi-k3.2-flash"
+	p := newOpenRouterProvider("k", srv.URL, model, model, 100, 0)
+	res, err := p.Chat(context.Background(), &Request{Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := res.Wait(); err == nil {
+		t.Fatalf("got reply %q, want an output-limit error", resp.Content)
+	}
+}

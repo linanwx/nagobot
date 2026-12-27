@@ -60,6 +60,12 @@ providers:
 
 When using `deepseek/deepseek-v4.1-flash`, provider routing to DeepSeek is applied automatically.
 
+`moonshotai/kimi-k3.2-flash` is routed to Moonshot. Its reasoning cannot be
+turned off: the bare id uses the vendor default (`max`), and `[low]`,
+`[medium]`, `[high]`, `[xhigh]` or `[max]` picks a tier, for example
+`moonshotai/kimi-k3.2-flash[low]`. Reasoning counts against `thread.maxTokens`.
+It accepts images, and `temperature` is not sent because Moonshot fixes it.
+
 OpenCode Go (Haiku / Qwen / GLM / DeepSeek / Kimi / MiniMax / MiMo / Step / Hy4):
 
 ```yaml

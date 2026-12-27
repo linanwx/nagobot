@@ -752,6 +752,14 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 		}
 		reasoningDetails := extractReasoningDetails(rawMessage)
 		finalContent := choice.Message.Content
+		// Cut off while still reasoning: the reasoning is not an answer, so
+		// the fallback below must not deliver it as one.
+		if choice.FinishReason == "length" && strings.TrimSpace(finalContent) == "" && len(toolCalls) == 0 {
+			logger.Error("openrouter output limit reached before any answer", "provider", "openrouter",
+				"modelType", p.modelType, "maxTokens", p.maxTokens, "reasoningTokens", reasoningTokens)
+			adapter.SetError(fmt.Errorf("%s reached the output limit (%d tokens) before writing an answer; use a lower reasoning tier or raise thread.maxTokens", p.modelType, p.maxTokens))
+			return
+		}
 		finalContent = resolveContentWithReasoningFallback(finalContent, reasoningText, "openrouter", toolCalls)
 
 		cachedTokens := chatResp.Usage.PromptTokensDetails.CachedTokens
