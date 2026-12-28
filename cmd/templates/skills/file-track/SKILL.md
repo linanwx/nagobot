@@ -63,4 +63,4 @@ You keep working files in this session's workspace (`{{SESSIONDIR}}`). Over time
 - Archive by **moving** to `archive/` (recoverable); do not `rm`.
 - Edit `file-track.md` with `edit_file`, one change at a time — it is the single current catalog, not an append log.
 - Keep descriptions concrete and the "when to use" actionable.
-- Keep `file-track.md` under 3000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, merge related files into one line or archive what is no longer used. If it is far over, cut 5% of its current tokens.
+- Keep `file-track.md` under 6000 tokens (`{{WORKSPACE}}/bin/nagobot count-tokens <file>`); over it, merge related files into one line or archive what is no longer used. If it is far over, cut 5% of its current tokens.
