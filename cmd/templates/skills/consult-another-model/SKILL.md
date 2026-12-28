@@ -81,8 +81,8 @@ confidence*. Near zero or negative means the model's confident-wrong answers
 cancel out (or outweigh) its correct ones.
 
 Snapshot of **2026-12-12**, at each model's measured setting (max, or xhigh
-for Gemini 4; GPT-6.3 Astra's score was published only for its persistent
-mode). AA's model pages publish accuracy and non-hallucination rate;
+for Gemini 4); the Claude 5.6, Gemini 4 Neon, GPT-6.2 and GPT-6.3 Astra rows
+were checked again on 2026-12-28. AA's model pages publish accuracy and non-hallucination rate;
 the score here is accuracy − (1 − accuracy) × hallucination rate, computed
 from those. Rows marked \* could not be checked on AA's own pages and come
 from a third-party mirror of AA's data, which matched every row that could be
@@ -90,11 +90,12 @@ checked to within 0.1.
 
 | model | Omniscience | how to reach it here |
 |---|---:|---|
-| Gemini 4 Neon | **+54.8** | executor (Antigravity) |
+| Claude Opus 5.6 | **+68.8** | executor (Claude Code, `opus`) |
+| Claude Sonnet 5.6 | +61.8 | executor (Claude Code, `sonnet`) |
+| Gemini 4 Neon | +54.8 | executor (Antigravity) |
 | GPT-6.2 Astra | +50.0 | `openai-oauth` |
-| Claude Opus 5.5 | +48.1 | executor (Claude Code) |
 | Gemini 4 Hydrogen | +46.3 | executor (Antigravity) |
-| GPT-6.3 Astra | +43.8 (persistent mode) | `openai-oauth` / `openai` |
+| GPT-6.3 Astra | +43.2 | `openai-oauth` / `openai` |
 | GPT-6.1 Sol | +42.0 | `openai-oauth` |
 | GPT-6.2 Sol | +40.4 | `openai-oauth` |
 | Step 5 | +32.1 | `opencode-go` (`step-5`) |
@@ -121,14 +122,13 @@ defaults sit **at or below zero on world knowledge**. If you are running on
 one of them and the user asks a factual question you are not certain about,
 your most likely failure is not "I don't know" — it is a fluent, wrong,
 confident answer. That is the exact situation this skill exists for, and the
-swing from the bottom of the table to the top is over 60 points.
+swing from the bottom of the table to the top is over 75 points.
 
 AA's Kimi K3 page shows only a low-effort run (−1.7), so treat that row as
-the least certain in the table. GPT-6.3 Astra's knowledge score comes from its
-persistent mode, which this bot does not use; at the efforts reachable here it
-is not shown to know more than GPT-6.2 Astra, so 6.2 stays the facts pick.
+the least certain in the table. GPT-6.3 Astra scores below GPT-6.2 Astra on
+knowledge, so 6.2 stays the native facts pick.
 
-Claude Fable tops this board and is deliberately absent from it: this project
+Claude Fable is deliberately absent from it: this project
 does not adapt to Fable (too expensive), so do not route a consult to it, on
 any executor.
 
@@ -140,14 +140,13 @@ Subscription/flat routes (`openai-oauth`, external executors, `opencode-go`) spe
 
 | route | model | Omniscience |
 |---|---|---:|
+| executor `claude` | `opus` | +68.8 (measured at max) |
 | executor `antigravity` | `gemini-4-neon-high` | +54.8 (measured at xhigh) |
 | `openai-oauth` | `gpt-6.2-astra[xhigh]` | +50.0 |
-| executor `claude` | `opus` | +48.1 |
 | `openai-oauth` | `gpt-6.1-sol[xhigh]` | +42.0 |
 
-Antigravity first where this session can use it. Otherwise
-`gpt-6.2-astra[xhigh]`, which is the best native route. Claude Code (`opus`)
-when you want a different vendor's answer to set against one you already have.
+Claude Code (`opus`) first where this session can use it, then Antigravity.
+Otherwise `gpt-6.2-astra[xhigh]`, which is the best native route.
 
 **Do not consult GLM, MiniMax, MiMo or DeepSeek for facts.** They score at or
 below +17 despite respectable reasoning scores — strong at thinking, weak at
@@ -155,24 +154,22 @@ remembering. MiMo-V2.6-Pro is below zero.
 
 ### Complex reasoning, analysis, algorithms, code
 
-AA Intelligence Index, from AA's own model pages (same snapshot):
+AA Intelligence Index v5.1.1, from AA's own model pages (2026-12-28; not
+comparable with scores from earlier versions of the index):
 
 | route | model | Intelligence |
 |---|---|---:|
-| `openai-oauth` | `gpt-6.3-astra[max]` | 64 |
-| executor `antigravity` | `gemini-4-neon-high` | 60 (62 at xhigh) |
-| `openai-oauth` | `gpt-6.3-astra[xhigh]` | 62 |
-| `openai-oauth` | `gpt-6.2-astra[xhigh]` | 62 |
-| executor `claude` | `opus` | 58 at xhigh, 59 at max |
-| `openai-oauth` | `gpt-6.2-sol[xhigh]` | 56 |
-| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 52 |
+| executor `claude` | `opus` | 59 at medium (Claude Code's default), 65 at max |
+| `openai-oauth` | `gpt-6.3-astra[max]` | 61 |
+| `openai-oauth` | `gpt-6.3-astra[xhigh]` | 59 |
+| executor `antigravity` | `gemini-4-neon-high` | 57 (59 at xhigh) |
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | 52 |
 
-`gpt-6.3-astra[xhigh]` is the best native route and as strong as Antigravity;
-`gpt-6.3-astra[max]` is the strongest model reachable here at all, for when it
-must be right and the wait is acceptable. Antigravity first where this session
-can use it and you want to spare the subscription.
-Claude Code (`opus`) when you want a second opinion from a different vendor
-rather than a louder version of the same reasoning. For a code question about a
+`gpt-6.3-astra[xhigh]` is the best native route and level with Claude Code at
+its default effort; `gpt-6.3-astra[max]` when it must be right and the wait is
+acceptable. Claude Code (`opus`) or Antigravity where this session can use one
+and you want a different vendor or to spare the ChatGPT subscription.
+For a code question about a
 real repository on this machine, Codex or Claude Code with `cwd` set to that
 repository can read the code itself instead of relying on what you paste; that
 is substantial work, not a consult, and the dispatch section's
@@ -182,28 +179,28 @@ external-executor guidance applies.
 
 Design Arena (now served at intelligence.ai) ranks models by blind human votes
 on generated output. This is the one category where the knowledge and
-reasoning order does not carry over. Snapshot of **2026-12-12**:
+reasoning order does not carry over. Snapshot of **2026-12-28**; rows marked †
+are from 2026-12-12:
 
 | route | model | HTML Elo | Fullstack (agentic) Elo |
 |---|---|---:|---:|
-| `openai-oauth` | `gpt-6.2-sol[xhigh]` | **1459** | — |
-| `openai-oauth` | `gpt-6-astra[xhigh]` | 1450 | 1399 |
-| `openai-oauth` | `gpt-6.2-astra[max]` | 1441 | 1428 |
-| executor `claude` | `opus` | 1439 | **1444** |
-| executor `antigravity` | `gemini-4-neon-high` | 1432 | 1385 |
-| `opencode-go` | `qwen4-max` | 1425 | — |
-| `openrouter` / `opencode-go` | `minimax-m4` | 1412 | — |
-| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 1412 | — |
-| `moonshot-*` / `openrouter` / `opencode-go` | `kimi-k3.1-pro` | — | 1389 |
-| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 1409 | 1359 |
+| `openai-oauth` | `gpt-6.3-astra[max]` | **1543** | **1579** |
+| executor `claude` | `opus` | 1527 (measured at max) | — (Opus 5.5: 1434) |
+| executor `claude` | `sonnet` | 1471 | — (Sonnet 5.5: 1417) |
+| `openai-oauth` | `gpt-6.2-astra[max]` | 1452 | 1430 |
+| `openai-oauth` | `gpt-6.2-sol[xhigh]` | 1452 | — |
+| `openai-oauth` | `gpt-6-astra[xhigh]` | 1451 | 1399 |
+| executor `antigravity` | `gemini-4-neon-high` | 1433 | 1377 |
+| `opencode-go` | `qwen4-max` | 1425† | 1378 |
+| `openrouter` / `opencode-go` | `minimax-m4` | 1412† | — |
+| `openai-oauth` | `gpt-6.1-sol[xhigh]` | 1412† | — |
+| `zhipu-*` / `opencode-go` | `glm-5.3` | — | 1412 |
+| `moonshot-*` / `openrouter` / `opencode-go` | `kimi-k3.1-pro` | — | 1396 |
+| `moonshot-cn` / `moonshot-global` | `kimi-k3` | 1409† | 1359† |
 
-For a single self-contained page (the HTML board), `gpt-6.2-sol[xhigh]` first:
-it is the leader among reachable models and needs no executor. For a whole
-multi-file app built with tools (the agentic board), Claude Code (`opus`)
-leads, and it is the better choice. The gap between the top five HTML rows is
-under 30 Elo, small enough that a different vendor is a fair second try.
-GPT-6.3 Astra is not on either board yet. GLM, MiMo and DeepSeek are not in the
-visible top of either board.
+`gpt-6.3-astra[max]` leads both boards and needs no executor. For a single
+self-contained page, Claude Code (`opus`) is close behind and a fair second
+try; `gpt-6.2-sol[xhigh]` is the quicker native choice.
 
 ### A cheap different angle
 
@@ -222,9 +219,9 @@ When you want a second perspective more than raw capability:
   sideways move, not an escalation — same training data, same blind spots.
 - **`-instant` aliases** (`deepseek-flash-instant`) and `[none]` tiers.
   Thinking is disabled; they exist for throughput.
-- **Low effort tiers of a strong model.** GPT-6.2 Sol drops from 56 to 41 on
-  the Intelligence Index between `[xhigh]` and `[low]`, GPT-6.3 Astra from 62
-  to 43. A consult at `[low]` buys a weaker answer than the one you are trying
+- **Low effort tiers of a strong model.** GPT-6.2 Sol drops from 52 to 36 on
+  the Intelligence Index between `[xhigh]` and `[low]`, GPT-6.3 Astra from 59
+  to 39. A consult at `[low]` buys a weaker answer than the one you are trying
   to improve on. The reverse is legitimate: a session running on
   `gpt-6.3-astra[low]` may consult `gpt-6.3-astra[xhigh]` for a reasoning
   problem, since the extra thinking is the whole gain. For a fact it is the
@@ -243,8 +240,8 @@ When you want a second perspective more than raw capability:
   necessarily its best tier — and on GLM the default is the deepest tier, so a
   bracket there can only make it shallower.
 - **Higher effort is not monotonically better per unit of quota.**
-  `gpt-6.2-sol[max]` scores one point above `[xhigh]` while emitting ~1.7x the
-  tokens and taking ~1.7x as long; `gpt-6.3-astra[max]` two points above. `[xhigh]` is the sensible consult tier on
+  `gpt-6.2-sol[max]` scores two points above `[xhigh]` while emitting ~1.6x the
+  tokens and taking ~1.6x as long; `gpt-6.3-astra[max]` two points above. `[xhigh]` is the sensible consult tier on
   the OpenAI routes; `[max]` / `[ultra]` only when it must be right and the
   wait is acceptable.
 - **Availability differs per deployment.** `nagobot set-model --list-fallback`
@@ -363,8 +360,8 @@ dispatch(sends=[{
 ```
 # A factual question you are not certain about — the best native knowledge
 # route, asking for uncertainty rather than a confident guess. Where the
-# dispatch tool lists an Antigravity executor, the same body can go to
-# {task_id: "consult-visa", executor: "antigravity", model: "gemini-4-neon-high"}
+# dispatch tool lists a Claude Code executor, the same body can go to
+# {task_id: "consult-visa", executor: "claude", model: "opus"}
 dispatch(sends=[{
   to: "subagent",
   params: {agent: "general", task_id: "consult-visa", provider: "openai-oauth", model: "gpt-6.2-astra[xhigh]"},
@@ -382,7 +379,7 @@ dispatch(sends=[{
 # Generating a page — the reachable Design Arena HTML leader
 dispatch(sends=[{
   to: "subagent",
-  params: {agent: "general", task_id: "consult-dashboard", provider: "openai-oauth", model: "gpt-6.2-sol[xhigh]"},
+  params: {agent: "general", task_id: "consult-dashboard", provider: "openai-oauth", model: "gpt-6.3-astra[max]"},
   body: "Produce one self-contained HTML dashboard for <data pasted in full>. Dark mode, no external assets, must render standalone in a browser. Return the complete file and nothing else."
 }])
 
