@@ -747,10 +747,13 @@ func (a *responseAssembler) handleEvent(data []byte) (done bool, err error) {
 		return true, nil
 
 	case "error":
-		// A top-level stream error event ({"type":"error","code":…,"message":…}).
-		// Ignoring it made the turn end with an empty reply and no log line.
-		var top responsesAPIError
-		_ = json.Unmarshal(data, &top)
+		// A stream error event. Ignoring it made the turn end with an empty
+		// reply and no log line.
+		top := streamEventError(data)
+		if top.Code == "" || top.Message == "" {
+			logger.Warn("openai stream error event is missing its code or message",
+				"event", summarizeErrorBody(data))
+		}
 		if isSubscriptionErrorCode(top.Code) {
 			return false, subscriptionError(top.Code, top.Message)
 		}
@@ -767,6 +770,18 @@ func (a *responseAssembler) handleEvent(data []byte) (done bool, err error) {
 		return false, fmt.Errorf("API returned response.failed")
 	}
 	return false, nil
+}
+
+// streamEventError reads the code and message of a stream "error" event. The
+// API reference puts them at the top level of the event; the server also sends
+// them nested in an "error" object, the shape of an HTTP error body.
+func streamEventError(data []byte) responsesAPIError {
+	if code, message := responsesErrorCode(data); code != "" || message != "" {
+		return responsesAPIError{Code: code, Message: message}
+	}
+	var top responsesAPIError
+	_ = json.Unmarshal(data, &top)
+	return top
 }
 
 // extractOutputItem processes a single completed output item from the stream.
