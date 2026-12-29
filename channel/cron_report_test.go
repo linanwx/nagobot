@@ -12,6 +12,7 @@ import (
 
 // An independent-mode fire records the job's report session before it wakes the
 // cron session; an inject-mode fire records nothing.
+// A cron session is never a report session.
 func TestCronFireRecordsReportTarget(t *testing.T) {
 	ch := &CronChannel{storePath: filepath.Join(t.TempDir(), "cron.jsonl"), done: make(chan struct{})}
 	events := make(chan string, 8)
@@ -44,6 +45,8 @@ func TestCronFireRecordsReportTarget(t *testing.T) {
 		"report cron:brief -> telegram:99", "wake cron:brief")
 	fire(cronpkg.Job{ID: "quiet", Task: "t", Agent: "general"},
 		"report cron:quiet -> ", "wake cron:quiet")
+	fire(cronpkg.Job{ID: "chained", Task: "t", Agent: "general", WakeSession: "cron:brief"},
+		"report cron:chained -> ", "wake cron:chained")
 	fire(cronpkg.Job{ID: "nudge", Task: "t", WakeSession: "telegram:99", DirectWake: true},
 		"wake telegram:99")
 }

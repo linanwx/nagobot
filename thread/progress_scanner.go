@@ -392,11 +392,7 @@ func (p *ProgressScanner) cronReportTarget(te TurnEnd) (string, bool) {
 		return "", false
 	}
 	target := session.ReadMeta(p.mgr.SessionDir(te.SessionKey)).CronReportTo
-	// A job reporting to itself or to its own child would wake itself forever.
-	if target == "" || target == te.SessionKey || strings.HasPrefix(target, te.SessionKey+":") {
-		return "", false
-	}
-	return target, true
+	return target, target != ""
 }
 
 // isCronSessionKey reports whether key is an independent-mode cron session

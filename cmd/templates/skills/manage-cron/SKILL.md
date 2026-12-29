@@ -29,7 +29,7 @@ exec: {{WORKSPACE}}/bin/nagobot cron set-cron --id <id> --expr "<cron-expr>" \
 ```
 
 - `--agent` (required for independent mode): agent template running in the job's session
-- `--wake-session` (optional): session notified every time the job's turn ends, including a silent or failed one; its AI reads the result and decides what to tell its human. Do not put "dispatch the result to ..." in `--task`, or it arrives twice
+- `--wake-session` (optional): session notified every time the job's turn ends, including a silent or failed one; its AI reads the result and decides what to tell its human. It cannot be a `cron:` session. Do not put "dispatch the result to ..." in `--task`, or it arrives twice
 - Omit `--wake-session` for silent jobs: nobody is notified
 
 ### 2. Inject mode (DirectWake)

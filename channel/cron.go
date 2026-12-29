@@ -348,6 +348,10 @@ func (c *CronChannel) Start(ctx context.Context) error {
 		// Independent mode: run in cron:<jobID> session with configured agent.
 		sessionKey := "cron:" + jobID
 		agent := strings.TrimSpace(job.Agent)
+		if cronpkg.ReportsToCron(*job) {
+			logger.Warn("cron: a job cannot report to a cron session, running without a report", "id", jobID, "wakeSession", target)
+			target = ""
+		}
 		var delivery string
 		if target != "" {
 			delivery = promptCronIndependentTarget.Render(prompts.Vars{"TARGET": target})

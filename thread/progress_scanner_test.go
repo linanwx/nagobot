@@ -358,7 +358,6 @@ func TestCronReportTarget(t *testing.T) {
 	m := NewManager(&ThreadConfig{Sessions: sessions})
 	ps := NewProgressScanner(m)
 	m.SetCronReportTarget("cron:brief", "telegram:99")
-	m.SetCronReportTarget("cron:loop", "cron:loop")
 	m.SetCronReportTarget("cron:cleared", "cli")
 	m.SetCronReportTarget("cron:cleared", "")
 
@@ -373,7 +372,6 @@ func TestCronReportTarget(t *testing.T) {
 		{"cron:brief", WakeSession, ""},
 		{"cron:brief", WakeCompression, ""},
 		{"cron:brief:threads:x", WakeCron, ""},
-		{"cron:loop", WakeCron, ""},
 		{"cron:cleared", WakeCron, ""},
 		{"cron:none", WakeCron, ""},
 		{"telegram:99", WakeCron, ""},
