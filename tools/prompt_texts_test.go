@@ -17,18 +17,16 @@ func TestToolPromptFilesDescribeExactlyTheSchema(t *testing.T) {
 		tool   Tool
 		prompt *prompts.Prompt
 	}{
-		"check_session": {&CheckSessionTool{}, promptToolCheckSession},
-		"dispatch":      {&DispatchTool{}, promptToolDispatch},
-		"exec":          {&ExecTool{}, promptToolExec},
-		"read_file":     {&ReadFileTool{}, promptToolReadFile},
-		"write_file":    {&WriteFileTool{}, promptToolWriteFile},
-		"edit_file":     {&EditFileTool{}, promptToolEditFile},
-		"grep":          {&GrepTool{}, promptToolGrep},
-		"glob":          {&GlobTool{}, promptToolGlob},
-		"health":        {&HealthTool{}, promptToolHealth},
-		"use_skill":     {&UseSkillTool{}, promptToolUseSkill},
-		"web_search":    {&WebSearchTool{}, promptToolWebSearch},
-		"web_fetch":     {&WebFetchTool{}, promptToolWebFetch},
+		"dispatch":   {&DispatchTool{}, promptToolDispatch},
+		"exec":       {&ExecTool{}, promptToolExec},
+		"read_file":  {&ReadFileTool{}, promptToolReadFile},
+		"write_file": {&WriteFileTool{}, promptToolWriteFile},
+		"edit_file":  {&EditFileTool{}, promptToolEditFile},
+		"grep":       {&GrepTool{}, promptToolGrep},
+		"glob":       {&GlobTool{}, promptToolGlob},
+		"use_skill":  {&UseSkillTool{}, promptToolUseSkill},
+		"web_search": {&WebSearchTool{}, promptToolWebSearch},
+		"web_fetch":  {&WebFetchTool{}, promptToolWebFetch},
 	}
 	for name, c := range cases {
 		def := c.tool.Def()

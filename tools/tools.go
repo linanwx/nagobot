@@ -26,7 +26,6 @@ const (
 	grepToolTimeout   = 30 * time.Second
 	threadToolTimeout = 5 * time.Second
 	wakeToolTimeout   = 5 * time.Second
-	healthToolTimeout = 15 * time.Second
 	skillToolTimeout  = 10 * time.Second
 )
 
@@ -329,7 +328,6 @@ type DefaultToolsConfig struct {
 	FetchHealthChecker  *SearchHealthChecker // reused type — tracks fetch outcomes
 	RestrictToWorkspace bool
 	Skills              SkillProvider
-	LogsDir             string // Log files directory for health diagnostics
 }
 
 // NewRegistry creates a new tool registry.
@@ -441,7 +439,6 @@ func (r *Registry) RegisterDefaultTools(workspace string, cfg DefaultToolsConfig
 	r.Register(&GlobTool{workspace: workspace})
 	r.Register(&EditFileTool{workspace: workspace})
 	r.Register(NewExecTool(workspace, cfg.ExecTimeout, cfg.RestrictToWorkspace))
-	r.Register(&HealthTool{Workspace: workspace, LogsDir: cfg.LogsDir})
 	r.Register(&WebSearchTool{defaultMaxResults: cfg.WebSearchMaxResults, providers: cfg.SearchProviders, healthChecker: cfg.SearchHealthChecker})
 	r.Register(&WebFetchTool{providers: cfg.FetchProviders, healthChecker: cfg.FetchHealthChecker})
 	if cfg.Skills != nil {

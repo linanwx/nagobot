@@ -1,6 +1,6 @@
 ---
 name: context-ops
-description: Manage this session's own conversation context — compress the chat history to free up token budget, or clear it to start a fresh conversation. Use when the context window is filling up, the session has grown too long, token pressure is high, or the user wants to wipe the history and start over. This acts on the LLM context window itself, not on a document or passage the user pasted.
+description: Compress or clear this session's conversation history for context pressure or a fresh start. Excludes user-supplied documents.
 ---
 # Context Operations
 

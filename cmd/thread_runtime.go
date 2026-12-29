@@ -200,11 +200,6 @@ func buildThreadManager(cfg *config.Config, enableSessions bool) (*thread.Manage
 		logger.Warn("tracing init failed", "err", err)
 	}
 
-	var logsDir string
-	if cd, err := config.ConfigDir(); err == nil {
-		logsDir = filepath.Join(cd, "logs")
-	}
-
 	searchHealthChecker := tools.NewSearchHealthChecker(searchProviders)
 
 	fetchHealthChecker := tools.NewFetchHealthChecker(fetchProviders)
@@ -218,7 +213,6 @@ func buildThreadManager(cfg *config.Config, enableSessions bool) (*thread.Manage
 		FetchHealthChecker:  fetchHealthChecker,
 		RestrictToWorkspace: cfg.GetExecRestrictToWorkspace(),
 		Skills:              skillRegistry,
-		LogsDir:             logsDir,
 	})
 
 	agentRegistry := agent.NewRegistry(workspace)
@@ -235,44 +229,6 @@ func buildThreadManager(cfg *config.Config, enableSessions bool) (*thread.Manage
 		}
 	}
 
-	healthChannelsFn := func() *tools.HealthChannelsInfo {
-		c := cfgFn()
-		ch := c.Channels
-		if ch == nil {
-			return nil
-		}
-		info := &tools.HealthChannelsInfo{}
-		if ch.Telegram != nil {
-			info.Telegram = &tools.HealthTelegramInfo{
-				Configured: ch.Telegram.Token != "",
-				AllowedIDs: ch.Telegram.AllowedIDs,
-			}
-		}
-		if ch.Discord != nil {
-			info.Discord = &tools.HealthDiscordInfo{
-				Configured:      ch.Discord.Token != "",
-				AllowedGuildIDs: ch.Discord.AllowedGuildIDs,
-				AllowedUserIDs:  ch.Discord.AllowedUserIDs,
-			}
-		}
-		if ch.Feishu != nil {
-			info.Feishu = &tools.HealthFeishuInfo{
-				Configured: ch.Feishu.AppID != "",
-			}
-		}
-		if ch.WeCom != nil {
-			info.WeCom = &tools.HealthWeComInfo{
-				Configured: ch.WeCom.BotID != "",
-			}
-		}
-		if ch.Web != nil {
-			info.Web = &tools.HealthWebInfo{
-				Addr: ch.Web.Addr,
-			}
-		}
-		return info
-	}
-
 	return thread.NewManager(&thread.ThreadConfig{
 		DefaultProvider:     defaultProvider,
 		ProviderName:        cfg.Thread.Provider,
@@ -287,7 +243,6 @@ func buildThreadManager(cfg *config.Config, enableSessions bool) (*thread.Manage
 		ContextWindowTokens: cfg.GetContextWindowTokens(),
 		MaxCompletionTokens: cfg.Thread.MaxTokens,
 		Sessions:            sessions,
-		HealthChannelsFn:    healthChannelsFn,
 		ProviderFactory:     providerFactory,
 		Models:              cfg.Thread.Models,
 		ModelsFn: func() []config.ModelRule {

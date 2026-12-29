@@ -325,7 +325,7 @@ func TestCompressTier1_RecentReasoningTrimmed(t *testing.T) {
 func TestCompressTier1_NewestMessagesCompressed(t *testing.T) {
 	big := strings.Repeat("x", 1000)
 	var messages []provider.Message
-	for i, name := range []string{"use_skill", "read_file", "web_search", "web_fetch", "grep", "health"} {
+	for i, name := range []string{"use_skill", "read_file", "web_search", "web_fetch", "grep"} {
 		id := string(rune('a' + i))
 		content := big
 		if name == "use_skill" {

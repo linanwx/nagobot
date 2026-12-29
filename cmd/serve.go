@@ -21,7 +21,6 @@ import (
 	"github.com/linanwx/nagobot/obs"
 	"github.com/linanwx/nagobot/session"
 	"github.com/linanwx/nagobot/thread"
-	"github.com/linanwx/nagobot/tools"
 	"github.com/spf13/cobra"
 )
 
@@ -330,9 +329,6 @@ func runServe(cmd *cobra.Command, args []string) error {
 			CallerSink: dropSink,
 		})
 	})
-
-	// Register shared tools.
-	threadMgr.RegisterTool(tools.NewCheckSessionTool(threadMgr))
 
 	// Reload the sessions that were active just before the restart, so idle
 	// compression still reaches them. Before any channel can deliver a message.
