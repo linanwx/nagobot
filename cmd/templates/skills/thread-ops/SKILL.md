@@ -1,6 +1,6 @@
 ---
 name: thread-ops
-description: Use when you need to interact with other threads or manage thread lifecycle. Covers dispatching work to subagents / forks / existing sessions via a single primitive, inspecting session state by key, scheduling a delayed self-wake (via the manage-cron set-at --direct-wake job), and running health diagnostics across all active threads.
+description: Dispatch work, read session history, stop a child or schedule a delayed self-wake via manage-cron.
 ---
 # Thread Operations
 
@@ -23,19 +23,9 @@ tool_call: dispatch(sends=[
 - Reusing a `task_id` wakes or steers the existing child (`resumed` in the tool result).
 - `params.channel` + `params.user_id` on `to=session` creates the session if missing (`created` in the result) — use this for first contact.
 
-### `check_session`
+### Inspect session history
 
-Inspect a session by key (disk stats + in-memory thread state when active).
-
-```
-tool_call: check_session(session_key="cli:threads:find-news")
-```
-
-- `exists=false, thread_active=false` → session does not exist.
-- `exists=true, thread_active=false` → session on disk, no thread loaded.
-- `thread_active=true` → thread in memory (`thread_state`, `thread_iterations`, `thread_current_tool`, `thread_elapsed_sec`).
-
-Do **not** poll with `check_session` — child turn endings arrive automatically via `progress` (`event: turn_ended`). Use it to diagnose a stalled child or check whether a `task_id` exists.
+Run `{{WORKSPACE}}/bin/nagobot read-session <session-key> --tail 5 --full` for recent messages. Wait for automatic `turn_ended` notices instead of polling.
 
 ### Stopping a child session (soft stop)
 
@@ -50,14 +40,6 @@ e.g. `{{WORKSPACE}}/bin/nagobot stop-session cli:threads:find-news`.
 - **Soft stop at next iteration boundary**: an in-flight tool or LLM call finishes first, then the child is told to end immediately with `dispatch({})`.
 - **No hard cancel**: session history stays valid; an `event: turn_ended` notice still arrives (treat it as stopped, not as a result).
 - **Errors if not running**: if no thread is loaded for the key, nothing needs stopping.
-
-### `health`
-
-List all active threads (`all_threads`) and runtime status (provider/model, sessions, channels, cron, memory).
-
-```
-tool_call: health()
-```
 
 ## Common Patterns
 

@@ -169,8 +169,7 @@ the result. Check the actual state yourself:
 
 1. **Read the child's output**: run the `read-session` command the notice gives
    (`{{WORKSPACE}}/bin/nagobot read-session <child_session> --tail 1 --full`);
-   never `read_file` the raw `session_file`. Look further back or use
-   `check_session` only when that is not enough.
+   never `read_file` the raw `session_file`. Increase `--tail` if you need more context.
 2. **Decide, one of three**:
    - **The child is still waiting** on threads it dispatched itself (its last
      output says so): keep waiting. End with `dispatch({})`, or give your human a
@@ -264,15 +263,13 @@ Re-using a `task_id` from a previous turn **wakes the existing child** instead o
 - Want to follow up on a child / send it back to fix something → reuse the same `task_id`.
 - Want a fresh independent child → use a new `task_id`.
 
-If you forget which task_ids exist, `check_session(session_key="<current>:threads:<task_id>")` (from `thread-ops`) tells you whether one exists.
-
 ## Common confusions
 
 ### Narrating in assistant content alongside dispatch
 **Do.** Writing a note to your human as assistant content while routing work with dispatch is the normal shape: when you hand work off, tell your own human what you just did. The two are independent: dispatch delivers each send's `body`, and your content reaches your human if this turn's wake source allows it.
 
 ### Waiting for a child
-**Don't.** There is nothing to wait on inside a turn: dispatch has already returned and the child runs on its own. Do not poll with `check_session` or `sleep`. Finish the turn; the `turn_ended` notice wakes you.
+**Don't.** There is nothing to wait on inside a turn: dispatch has already returned and the child runs on its own. Do not poll or sleep. Finish the turn; the `turn_ended` notice wakes you.
 
 ### Caller is per-wake, not per-session
 Same session can be woken by user, then cron, then a progress notice; caller identity changes each turn. Re-read the wake YAML; don't carry assumptions across turns.

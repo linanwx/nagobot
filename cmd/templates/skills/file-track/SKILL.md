@@ -1,6 +1,6 @@
 ---
 name: file-track
-description: Organize this session's workspace files and (re)build file-track.md — the catalog of what files exist and when to use each. Archives stale/superseded/finished files into archive/, sorts the active ones into categories. Use after you create, change, or finish with files, or whenever the session dir gets cluttered and you want an up-to-date map of it.
+description: Update file-track.md after creating, changing or finishing files. Organize cluttered session directories and archive stale files.
 ---
 # File Track
 

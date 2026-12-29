@@ -215,7 +215,7 @@ Load-bearing details:
 Model-facing prose that Go code emits is not written in Go. It covers:
 - wake `action` hints;
 - every tool's description and parameter descriptions;
-- guidance carried in tool results (read_file media delegation, edit_file recovery, exec confirmations, dispatch notes, check_session hints);
+- guidance carried in tool results (read_file media delegation, edit_file recovery, exec confirmations, dispatch notes);
 - runtime notices (turn-end, operator stop, cross-thread dispatch required, compression hints, heartbeat task lines);
 - cron `delivery` labels;
 - the `prompt:` line of every injected block's header.
@@ -491,7 +491,7 @@ This replaced `dispatch(to=user)`. Consequences worth knowing:
 
 The new name sorts adjacent to `subagent` in the schema enum (`caller:session, session, subagent, subagent_fork`), which is the point: it is the same spawn with inherited stripped history, not a fourth unrelated target.
 
-**`targetsAccepting(key)` derives the "which targets accept this params key" phrase** used by `dispatchFieldHints`, the `params` schema description, and `check_session`'s tool description — for the same reason `dispatchTargetNames` is derived, with a sharper edge: those strings are GUIDANCE, not validation. A stale enum at least got the model rejected; a stale hint rejects nothing, fails no test, and just points somewhere wrong. Four of them named `to=subagent/fork` and would have survived the rename intact. The one remaining hand-written mention was rewritten to name what it actually checks — `user_id cannot address child sessions (keys containing :threads: or :fork:)` — which is immune to a target rename by construction.
+**`targetsAccepting(key)` derives the "which targets accept this params key" phrase** used by `dispatchFieldHints` and the `params` schema description — for the same reason `dispatchTargetNames` is derived, with a sharper edge: those strings are GUIDANCE, not validation. A stale enum at least got the model rejected; a stale hint rejects nothing, fails no test, and just points somewhere wrong. Four of them named `to=subagent/fork` and would have survived the rename intact. The one remaining hand-written mention was rewritten to name what it actually checks — `user_id cannot address child sessions (keys containing :threads: or :fork:)` — which is immune to a target rename by construction.
 
 Field admission per target is a **whitelist** (`acceptedFields` in `tools/dispatch.go`), not a per-branch reject list: a new field on `DispatchSend` is rejected by every target until one opts in. This is why it was rewritten — the old hand-written reject lists checked agent/task_id/session_key/provider/model and forgot channel/user_id, which were then accepted-and-ignored on four of the six targets. `normalizeSends` trims every identifier field once at the entry point so presence checks, self-reference guards, existence lookups and execution can't disagree about whether `"cli:main "` is `"cli:main"`.
 
@@ -765,7 +765,7 @@ OpenAI's documented retention is up to one hour, and a rewrite inside that windo
 
 Idempotency is not prefix stability. `CompressTier1` recomputes from `Content` and converges, but each run also rewrites the messages added since the last one. Any new rewrite rule, or any change to an existing one, rewrites every session's history once on deploy.
 
-- Tool result compression: `use_skill`, `read_file`, `web_fetch`, `web_search`, `grep`, `health` → header-only with a call-again hint; other results over 3000 runes → head+tail. There is no age gate and the newest messages are not exempt: Tier 1 only runs on a cold cache or inside `compress-session`, so age no longer separates live content from stale. A result under 400 bytes (`toolCompressMinBytes`) is never touched: the stub is ~120-130 bytes, and an empty file, a missing file or a grep with no match is ~150-350, so cutting it would make it longer and lose the "nothing found" answer.
+- Tool result compression: `use_skill`, `read_file`, `web_fetch`, `web_search`, `grep` → header-only with a call-again hint; other results over 3000 runes → head+tail. There is no age gate and the newest messages are not exempt: Tier 1 only runs on a cold cache or inside `compress-session`, so age no longer separates live content from stale. A result under 400 bytes (`toolCompressMinBytes`) is never touched: the stub is ~120-130 bytes, and an empty file, a missing file or a grep with no match is ~150-350, so cutting it would make it longer and lose the "nothing found" answer.
 - Wake payload compression (strip redundant YAML fields)
 - Body compression (large system-sender content → head+tail)
 - **Heartbeat turn trim**: marks entire heartbeat turns for removal if `isHeartbeatSkipTurn` returns true:

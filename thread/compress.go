@@ -458,7 +458,6 @@ var expiredToolHeaderOnly = map[string]bool{
 	"web_fetch":  true,
 	"web_search": true,
 	"grep":       true,
-	"health":     true,
 }
 
 // computeWakeCompressed returns the Compressed value for a user message with

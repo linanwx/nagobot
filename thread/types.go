@@ -114,8 +114,7 @@ type ThreadConfig struct {
 	MaxCompletionTokens   int
 	Sessions              *session.Manager
 	DefaultSinkFor        func(sessionKey string) SinkSet
-	DefaultAgentFor       func(sessionKey string) string // Session key → default agent name
-	HealthChannelsFn      func() *tools.HealthChannelsInfo
+	DefaultAgentFor       func(sessionKey string) string          // Session key → default agent name
 	ProviderFactory       *provider.Factory                       // For per-agent model routing
 	Models                []config.ModelRule                      // Typed model-routing rules (startup snapshot)
 	ModelsFn              func() []config.ModelRule               // Hot-reload: returns latest model rules from config

@@ -1,6 +1,6 @@
 ---
 name: monitoring
-description: Read-only reporting on spend and performance — check LLM provider account balances and remaining credit, query metrics (response times, token usage, error rates), and view session compression stats over time windows (1h, 1d, 7d). Use when the user asks how much credit is left, how much has been spent, or how models/agents/sessions are performing. This never changes settings — to set a key or switch models, use manage-config instead.
+description: Inspect balances, spend, token usage, latency, errors and compression statistics. Read-only. For configuration use manage-config.
 ---
 # Monitoring
 

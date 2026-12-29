@@ -8,23 +8,21 @@ import "github.com/linanwx/nagobot/prompts"
 // Tool definitions: description plus parameter descriptions. The schema
 // structure (types, enums, required) stays in each Def().
 var (
-	// dispatch and check_session name the targets that take a task_id. That
+	// dispatch names the targets that take a task_id. That
 	// phrase is DERIVED (targetsAccepting) and filled in as TASK_ID_TARGETS,
 	// never written into the file: it sits in the cached tool prefix, and a
 	// stale target name there is shown to every model on every turn while
 	// nothing rejects it.
-	promptToolDispatch     = prompts.DeclareTool("dispatch", prompts.WithVars("TASK_ID_TARGETS", "EXECUTORS"))
-	promptToolCheckSession = prompts.DeclareTool("check_session", prompts.WithVars("TASK_ID_TARGETS"))
-	promptToolExec         = prompts.DeclareTool("exec")
-	promptToolReadFile     = prompts.DeclareTool("read_file")
-	promptToolWriteFile    = prompts.DeclareTool("write_file")
-	promptToolEditFile     = prompts.DeclareTool("edit_file")
-	promptToolGrep         = prompts.DeclareTool("grep")
-	promptToolGlob         = prompts.DeclareTool("glob")
-	promptToolHealth       = prompts.DeclareTool("health")
-	promptToolUseSkill     = prompts.DeclareTool("use_skill")
-	promptToolWebSearch    = prompts.DeclareTool("web_search")
-	promptToolWebFetch     = prompts.DeclareTool("web_fetch")
+	promptToolDispatch  = prompts.DeclareTool("dispatch", prompts.WithVars("TASK_ID_TARGETS", "EXECUTORS"))
+	promptToolExec      = prompts.DeclareTool("exec")
+	promptToolReadFile  = prompts.DeclareTool("read_file")
+	promptToolWriteFile = prompts.DeclareTool("write_file")
+	promptToolEditFile  = prompts.DeclareTool("edit_file")
+	promptToolGrep      = prompts.DeclareTool("grep")
+	promptToolGlob      = prompts.DeclareTool("glob")
+	promptToolUseSkill  = prompts.DeclareTool("use_skill")
+	promptToolWebSearch = prompts.DeclareTool("web_search")
+	promptToolWebFetch  = prompts.DeclareTool("web_fetch")
 )
 
 // Guidance carried in tool results.
@@ -46,12 +44,6 @@ var (
 
 	promptDispatchTurnContinues = prompts.Declare("tool-results/dispatch-turn-continues", prompts.OneLine())
 	promptDispatchBatchedEmpty  = prompts.Declare("tool-results/dispatch-batched-empty", prompts.OneLine())
-
-	promptCheckSessionMissing  = prompts.Declare("tool-results/check-session-missing", prompts.OneLine())
-	promptCheckSessionRunning  = prompts.Declare("tool-results/check-session-running", prompts.OneLine())
-	promptCheckSessionPending  = prompts.Declare("tool-results/check-session-pending", prompts.OneLine())
-	promptCheckSessionIdle     = prompts.Declare("tool-results/check-session-idle", prompts.OneLine())
-	promptCheckSessionUnloaded = prompts.Declare("tool-results/check-session-unloaded", prompts.OneLine())
 
 	promptWebFetchFileReadable   = prompts.Declare("tool-results/web-fetch-file-readable", prompts.OneLine())
 	promptWebFetchFileUnreadable = prompts.Declare("tool-results/web-fetch-file-unreadable", prompts.OneLine())
