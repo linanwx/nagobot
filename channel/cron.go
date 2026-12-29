@@ -23,8 +23,8 @@ import (
 // CronChannel wraps a cron.Scheduler as a Channel. Each fired job wakes a
 // target session via onDirectWake — independent mode runs cron:<ID> with the
 // configured agent; inject mode wakes WakeSession directly without overriding
-// its agent. Send is a no-op; responses are controlled by the session's own
-// dispatch() calls.
+// its agent. Send is a no-op. When an independent-mode turn ends, WakeSession is
+// notified (ProgressScanner.ReportTurnEnd).
 type CronChannel struct {
 	storePath    string
 	seedJobs     []cronpkg.Job // config-defined seeds
@@ -32,6 +32,10 @@ type CronChannel struct {
 	messages     chan *Message
 	done         chan struct{}
 	onDirectWake func(sessionKey string, source msg.WakeSource, message, agentName, deliveryLabel string)
+
+	// onReportTarget records which session is notified when the turns of an
+	// independent-mode cron session end. "" means none.
+	onReportTarget func(sessionKey, target string)
 
 	// lastUserActive reports when a real human last spoke ANYWHERE in this
 	// deployment. Injected, because computing it means scanning every
@@ -96,6 +100,13 @@ func (c *CronChannel) Name() string { return "cron" }
 // frontmatter so the LLM knows where it should dispatch results.
 func (c *CronChannel) SetDirectWake(fn func(sessionKey string, source msg.WakeSource, message, agentName, deliveryLabel string)) {
 	c.onDirectWake = fn
+}
+
+// SetReportTarget sets the callback that records an independent-mode job's
+// report session. It is called on every such fire, before the wake, so a job
+// whose wake_session was changed or removed never uses the old one.
+func (c *CronChannel) SetReportTarget(fn func(sessionKey, target string)) {
+	c.onReportTarget = fn
 }
 
 // SetLastUserActive injects the deployment-wide "when did a human last speak"
@@ -337,12 +348,19 @@ func (c *CronChannel) Start(ctx context.Context) error {
 		// Independent mode: run in cron:<jobID> session with configured agent.
 		sessionKey := "cron:" + jobID
 		agent := strings.TrimSpace(job.Agent)
+		if cronpkg.ReportsToCron(*job) {
+			logger.Warn("cron: a job cannot report to a cron session, running without a report", "id", jobID, "wakeSession", target)
+			target = ""
+		}
 		var delivery string
 		if target != "" {
 			delivery = promptCronIndependentTarget.Render(prompts.Vars{"TARGET": target})
 		} else {
 			delivery = promptCronIndependentNone.Text()
 			logger.Warn("cron: independent mode without wake_session (silent execution)", "id", jobID)
+		}
+		if c.onReportTarget != nil {
+			c.onReportTarget(sessionKey, target)
 		}
 		c.onDirectWake(sessionKey, msg.WakeCron, task, agent, delivery)
 		return "", nil

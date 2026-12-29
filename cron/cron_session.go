@@ -2,6 +2,7 @@ package cron
 
 import (
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -21,6 +22,13 @@ const (
 
 // IndependentSessionKey is the session an independent-mode job runs in.
 func IndependentSessionKey(jobID string) string { return "cron:" + jobID }
+
+// ReportsToCron reports whether an independent-mode job names a cron session as
+// its report session. That is not allowed: two such jobs could wake each other
+// forever.
+func ReportsToCron(job Job) bool {
+	return !job.DirectWake && strings.HasPrefix(strings.TrimSpace(job.WakeSession), "cron:")
+}
 
 // RelationTo reports how job relates to sessionKey, or "" when it does not.
 func RelationTo(job Job, sessionKey string) SessionRelation {
