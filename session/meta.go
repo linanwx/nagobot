@@ -106,6 +106,12 @@ type Meta struct {
 	// kept, and a later wake that names none runs on it.
 	OverrideProvider string `json:"overrideProvider,omitempty"`
 	OverrideModel    string `json:"overrideModel,omitempty"`
+
+	// CronReportTo is the session notified when a turn of this independent-mode
+	// cron session ends (the job's wake_session). Written on every fire. It is
+	// kept here because a one-time job leaves the scheduler as soon as it fires,
+	// before its turn has ended.
+	CronReportTo string `json:"cronReportTo,omitempty"`
 }
 
 // TokenRatioSample is one observation of estimation accuracy for a given

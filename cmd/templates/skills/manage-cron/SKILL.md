@@ -15,21 +15,22 @@ different session, or `dispatch({})` to finish silently.
 ### 1. Independent mode (default)
 
 The job runs in its own dedicated cron session `cron:<ID>` with the configured
-agent. Results don't go anywhere unless the model explicitly dispatches.
+agent. Its final reply stays in that session. When the turn ends, the
+`--wake-session` session is notified automatically and reads the result.
 
 **When to use**: background jobs that process data and produce artifacts
-(tidyup, summaries, world-knowledge updates) — then dispatch results to a
-user session (cli, telegram:xxx) when done.
+(tidyup, summaries, world-knowledge updates), optionally reporting to a user
+session (cli, telegram:xxx).
 
 Create:
 ```
 exec: {{WORKSPACE}}/bin/nagobot cron set-cron --id <id> --expr "<cron-expr>" \
-    --task "<instructions>" --agent <agent-name> [--wake-session <report-target>]
+    --task "<instructions>" --agent <agent-name> [--wake-session <report-session>]
 ```
 
 - `--agent` (required for independent mode): agent template running in the job's session
-- `--wake-session` (optional): appears in the wake's `delivery` field as "dispatch results to this session" — prompt hint only, not a programmatic wire
-- Omit `--wake-session` only for truly silent jobs (rare; usually you want to report somewhere)
+- `--wake-session` (optional): session notified every time the job's turn ends, including a silent or failed one; its AI reads the result and decides what to tell its human. Do not put "dispatch the result to ..." in `--task`, or it arrives twice
+- Omit `--wake-session` for silent jobs: nobody is notified
 
 ### 2. Inject mode (DirectWake)
 
@@ -98,8 +99,8 @@ One-time cleanup (independent mode):
   mode, write as AI-to-AI task instructions. For inject mode, write as the
   message that will appear in the target session.
 - `--agent`: agent template name (independent mode only). Omit for inject mode.
-- `--wake-session`: session key. Target session for inject mode; delivery hint
-  for independent mode. Examples: `cli`, `telegram:123456`, `discord:xxx`.
+- `--wake-session`: session key. Target session for inject mode; session
+  notified when the turn ends for independent mode. Examples: `cli`, `telegram:123456`, `discord:xxx`.
 - `--direct-wake`: flag that switches to inject mode. When set, `--agent` is
   rejected and `--wake-session` becomes required.
 
@@ -115,7 +116,7 @@ Standard 5-field: `min hour day month weekday`
 Cron has no session to reply to, so `to=caller:session` is invalid on these
 turns. Delivery of plain text is decided by the session, not by you: on a
 user-facing session (inject mode) your reply text goes to that human; on a
-cron-owned session it goes nowhere and is only recorded in history. So decide
-each fire: write the text you want the human to see, `dispatch(to=session,
-params={session_key: ...})` to forward elsewhere, or `dispatch({})` to skip
-silently.
+cron-owned session (independent mode) it stays in that session, and the
+`--wake-session` session is notified when the turn ends and reads it. Use
+`dispatch(to=session, params={session_key: ...})` only to reach some other
+session, or `dispatch({})` when there is nothing to say.

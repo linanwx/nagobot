@@ -349,3 +349,70 @@ func TestBuildTurnEndSummaryRequest(t *testing.T) {
 		t.Error("a running-progress request must state its mode first")
 	}
 }
+
+func TestCronReportTarget(t *testing.T) {
+	sessions, err := session.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(&ThreadConfig{Sessions: sessions})
+	ps := NewProgressScanner(m)
+	m.SetCronReportTarget("cron:brief", "telegram:99")
+	m.SetCronReportTarget("cron:loop", "cron:loop")
+	m.SetCronReportTarget("cron:cleared", "cli")
+	m.SetCronReportTarget("cron:cleared", "")
+
+	cases := []struct {
+		key    string
+		source WakeSource
+		want   string
+	}{
+		{"cron:brief", WakeCron, "telegram:99"},
+		{"cron:brief", WakeResume, "telegram:99"},
+		{"cron:brief", WakeProgress, "telegram:99"},
+		{"cron:brief", WakeSession, ""},
+		{"cron:brief", WakeCompression, ""},
+		{"cron:brief:threads:x", WakeCron, ""},
+		{"cron:loop", WakeCron, ""},
+		{"cron:cleared", WakeCron, ""},
+		{"cron:none", WakeCron, ""},
+		{"telegram:99", WakeCron, ""},
+	}
+	for _, tc := range cases {
+		got, ok := ps.cronReportTarget(TurnEnd{SessionKey: tc.key, Source: tc.source})
+		if got != tc.want || ok != (tc.want != "") {
+			t.Errorf("%s/%s: got (%q, %v), want %q", tc.key, tc.source, got, ok, tc.want)
+		}
+	}
+}
+
+// A cron turn that ends silently still notifies the job's report session.
+func TestReportTurnEnd_CronJobNotifiesReportSession(t *testing.T) {
+	sessions, err := session.NewManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(&ThreadConfig{Sessions: sessions})
+	target := &Thread{id: "p", sessionKey: "telegram:99", state: threadIdle, inbox: make(chan *WakeMessage, 8), signal: m.signal}
+	m.threads[target.sessionKey] = target
+	m.SetCronReportTarget("cron:brief", "telegram:99")
+
+	NewProgressScanner(m).ReportTurnEnd(TurnEnd{SessionKey: "cron:brief", Source: WakeCron})
+	var wake *WakeMessage
+	select {
+	case wake = <-target.inbox:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no notice reached the report session")
+	}
+	if wake.Source != WakeProgress {
+		t.Errorf("source = %q, want progress", wake.Source)
+	}
+	for _, want := range []string{"scheduled job cron:brief", progressTurnEndedTag, "job_session: cron:brief", "read-session cron:brief --tail 1 --full"} {
+		if !strings.Contains(wake.Message, want) {
+			t.Errorf("notice missing %q:\n%s", want, wake.Message)
+		}
+	}
+	if strings.Contains(wake.Message, "subagent") {
+		t.Errorf("a cron job is not a subagent:\n%s", wake.Message)
+	}
+}

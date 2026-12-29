@@ -81,7 +81,8 @@ const (
 // session that dispatched it is told the turn ended and reads the result from
 // the child's session file itself. The notice is an event, not a verdict: the
 // child may have finished, failed, or be waiting on children of its own, and
-// the parent checks which.
+// the parent checks which. An independent-mode cron job reports to its
+// wake_session the same way.
 type ProgressScanner struct {
 	mgr *Manager
 
@@ -375,12 +376,59 @@ func turnEndTarget(te TurnEnd) (string, bool) {
 	return "", false
 }
 
-// ReportTurnEnd is the manager's turn-end hook. For a dispatched child it
-// summarizes the finished turn and wakes the session that dispatched it with an
-// end-of-turn notice. Non-blocking: the summarizer is an LLM call, and the
+// cronReportTarget is turnEndTarget for an independent-mode cron session: the
+// session its job reports to. Every ending is reported, a silent one included.
+//
+// Sources: the fire itself, a resume of it, and a progress wake (a subagent the
+// job dispatched has ended, so this turn may carry the result). A turn woken by
+// a peer session is answered with dispatch and is not reported.
+func (p *ProgressScanner) cronReportTarget(te TurnEnd) (string, bool) {
+	if !isCronSessionKey(te.SessionKey) {
+		return "", false
+	}
+	switch te.Source {
+	case WakeCron, WakeResume, WakeProgress:
+	default:
+		return "", false
+	}
+	target := session.ReadMeta(p.mgr.SessionDir(te.SessionKey)).CronReportTo
+	// A job reporting to itself or to its own child would wake itself forever.
+	if target == "" || target == te.SessionKey || strings.HasPrefix(target, te.SessionKey+":") {
+		return "", false
+	}
+	return target, true
+}
+
+// isCronSessionKey reports whether key is an independent-mode cron session
+// itself, not a child or internal sibling of one.
+func isCronSessionKey(key string) bool {
+	if !strings.HasPrefix(key, "cron:") || session.IsInternalSiblingSession(key) {
+		return false
+	}
+	_, isChild := session.ImmediateParentKey(key)
+	return !isChild
+}
+
+// SetCronReportTarget records the session to notify when a turn of the given
+// cron session ends; "" clears it.
+func (m *Manager) SetCronReportTarget(sessionKey, target string) {
+	dir := m.SessionDir(sessionKey)
+	if dir == "" || session.ReadMeta(dir).CronReportTo == target {
+		return
+	}
+	session.UpdateMeta(dir, func(meta *session.Meta) { meta.CronReportTo = target })
+}
+
+// ReportTurnEnd is the manager's turn-end hook. For a dispatched child or an
+// independent-mode cron job it summarizes the finished turn and wakes the
+// session that dispatched it, or that the job reports to, with an end-of-turn
+// notice. Non-blocking: the summarizer is an LLM call, and the
 // child's thread must not wait on it.
 func (p *ProgressScanner) ReportTurnEnd(te TurnEnd) {
 	parent, ok := turnEndTarget(te)
+	if !ok {
+		parent, ok = p.cronReportTarget(te)
+	}
 	if !ok {
 		return
 	}
@@ -444,10 +492,14 @@ func buildTurnEndBody(te TurnEnd, sessionFile, nagobotBin, report string) string
 		icon, what = "⚠️", "ended its turn with an error"
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%s subagent %s %s · %s · %d steps\n", icon, te.SessionKey, what,
+	who, keyField := "subagent", "child_session"
+	if isCronSessionKey(te.SessionKey) {
+		who, keyField = "scheduled job", "job_session"
+	}
+	fmt.Fprintf(&sb, "%s %s %s %s · %s · %d steps\n", icon, who, te.SessionKey, what,
 		humanizeDuration(te.Info.ElapsedSec), te.Info.TotalToolCalls)
 	sb.WriteString(progressTurnEndedTag + "\n")
-	fmt.Fprintf(&sb, "child_session: %s\n", te.SessionKey)
+	fmt.Fprintf(&sb, "%s: %s\n", keyField, te.SessionKey)
 	if sessionFile != "" {
 		fmt.Fprintf(&sb, "session_file: %s\n", sessionFile)
 	}

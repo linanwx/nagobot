@@ -34,7 +34,7 @@ Possible `source` values you may see in the wake YAML:
 |---|---|---|
 | `telegram` / `discord` / `cli` / `web` / `feishu` / `wecom` | channel user message | user |
 | `session` | another session woke you (a peer, or the session that dispatched you) | session |
-| `progress` | a thread you dispatched reports in: a running-progress note, or `event: turn_ended` when its turn ended | system |
+| `progress` | a thread you dispatched reports in: a running-progress note, or `event: turn_ended` when its turn ended; also a scheduled job that reports to this session | system |
 | `cron` | scheduled cron job fired (may be `--direct-wake` self-wake) | system (no caller) |
 | `heartbeat` (also `heartbeat_wake` / `heartbeat_reflect` in older sessions) | heartbeat scheduler pulse | system (no caller) |
 | `compression` | context compression wake | system (no caller) |
@@ -59,6 +59,7 @@ Then:
 | session (cross-session) | dispatched child | plain text result, or `caller:session` | no human |
 | session (cross-session) | no human, not a child (e.g. `cron:`) | `caller:session` (required) | no human |
 | system (cron) | user-facing | no caller | plain text |
+| system (cron) | `cron:` session | no caller | no human; the final reply is the result, and the job's report session is notified |
 | system (heartbeat/compression) | any | no caller | impossible, end with `dispatch({})` |
 
 ## The five `to` forms

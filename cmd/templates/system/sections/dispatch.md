@@ -53,4 +53,6 @@ A steer reaches a running child only at its next tool call; one sent while it wr
 - (2) it did the job badly, incompletely, or failed: wake it again with the SAME `task_id` and say exactly what to fix;
 - (3) the result is complete and usable: act on it — answer your human in plain text, or move to the next step.
 
+**A scheduled job's end-of-turn notice** (`event: turn_ended` with a `job_session` line): a cron job that reports to this session ended its turn. Read its output with the `read-session` command, then tell your human what is worth telling, opening with what it is about, or `dispatch({})` if nothing is.
+
 {{EXTERNAL_EXECUTORS}}

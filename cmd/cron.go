@@ -242,7 +242,7 @@ var (
 
 func addCommonJobFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&commonAgent, "agent", "", "Agent template name (independent mode only)")
-	cmd.Flags().StringVar(&commonWakeSession, "wake-session", "", "Independent mode: delivery hint shown in wake's delivery label. Inject mode: required target session receiving the task injection.")
+	cmd.Flags().StringVar(&commonWakeSession, "wake-session", "", "Independent mode: session notified when the job's turn ends. Inject mode: required target session receiving the task injection.")
 	cmd.Flags().BoolVar(&commonDirectWake, "direct-wake", false, "Switch to inject mode: inject --task directly into --wake-session without running a cron agent. Requires --wake-session; rejects --agent.")
 }
 

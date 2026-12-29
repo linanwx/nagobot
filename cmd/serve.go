@@ -272,10 +272,10 @@ func runServe(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Wire cron fires: every cron tick invokes this callback. A drop sink is
-	// attached so the cron-triggered turn's default output goes nowhere — the
-	// model must dispatch() explicitly. The deliveryLabel is mode-specific
-	// guidance rendered in the wake frontmatter.
+	// Wire cron fires: every cron tick invokes this callback. The caller is the
+	// scheduler, so a reply to it is dropped. An independent-mode turn's result
+	// stays in its cron:<ID> session, and the job's wake_session is notified when
+	// the turn ends.
 	// The built-in maintenance jobs (tidyup / world-knowledge / people-knowledge)
 	// only fire when a real human has spoken somewhere in the past 24h. This is
 	// the scan that answers that; the gate itself lives in channel/cron.go.
@@ -311,6 +311,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return newest, nil
 	})
 
+	cronCh.SetReportTarget(threadMgr.SetCronReportTarget)
 	cronCh.SetDirectWake(func(sessionKey string, source thread.WakeSource, message, agentName, deliveryLabel string) {
 		dropSink := thread.SessionSink{
 			Label: deliveryLabel,
@@ -540,7 +541,7 @@ func buildDefaultChannelSinkFor(chMgr *channel.Manager, cfg *config.Config, sess
 		// (rare — typically only dispatch(to=session, session_key="cron:...")).
 		if strings.HasPrefix(sessionKey, "cron:") {
 			return thread.NewSinks(thread.SessionSink{
-				Label: "cron session — caller output is dropped. Use dispatch(to=session, ...) to deliver explicitly.",
+				Label: "your final reply stays in this cron session; if the job has a report session, it is notified when this turn ends and reads it",
 				Send: func(_ context.Context, response string) error {
 					if strings.TrimSpace(response) != "" {
 						logger.Debug("cron default sink dropped", "session", sessionKey, "bytes", len(response))
