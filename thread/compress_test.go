@@ -454,7 +454,7 @@ func TestIsHeartbeatSkipTurn_DispatchSilent(t *testing.T) {
 	// dispatch({}) → turn-terminated-silent → should trim.
 	msgs := []provider.Message{
 		{Role: "user", Content: "heartbeat wake", Source: "heartbeat"},
-		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "use_skill", Arguments: `{"name":"heartbeat-wake"}`}}}},
+		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c1", Type: "function", Function: provider.FunctionCall{Name: "use_skill", Arguments: `{"name":"session-reflect"}`}}}},
 		{Role: "tool", Name: "use_skill", ToolCallID: "c1", Content: "skill loaded"},
 		{Role: "assistant", Content: "", ToolCalls: []provider.ToolCall{{ID: "c2", Type: "function", Function: provider.FunctionCall{Name: "dispatch", Arguments: `{"sends":[]}`}}}},
 		{Role: "tool", Name: "dispatch", ToolCallID: "c2", Content: `{"executed":[],"outcome":"turn-terminated-silent"}`},
