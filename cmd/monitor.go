@@ -251,8 +251,8 @@ func buildBalanceCheckers(cfg *config.Config, metricsDir string) []monitor.Balan
 	return []monitor.BalanceChecker{
 		&monitor.OpenRouterBalance{KeyFn: keyFn("openrouter")},
 		&monitor.DeepSeekBalance{KeyFn: keyFn("deepseek")},
-		&monitor.MoonshotBalance{Name: "moonshot-cn", Base: "https://api.moonshot.cn/v1", KeyFn: keyFn("moonshot-cn")},
-		&monitor.MoonshotBalance{Name: "moonshot-global", Base: "https://api.moonshot.ai/v1", KeyFn: keyFn("moonshot-global")},
+		&monitor.MoonshotBalance{Name: "moonshot-cn", Base: "https://api.moonshot.cn/v1", Currency: "CNY", KeyFn: keyFn("moonshot-cn")},
+		&monitor.MoonshotBalance{Name: "moonshot-global", Base: "https://api.moonshot.ai/v1", Currency: "USD", KeyFn: keyFn("moonshot-global")},
 		&monitor.ZhipuBalance{Name: "zhipu-cn", KeyFn: keyFn("zhipu-cn")},
 		&monitor.ZhipuBalance{Name: "zhipu-global", KeyFn: keyFn("zhipu-global")},
 		// Sign in with ChatGPT tokens have no usage endpoint: wham/usage and
