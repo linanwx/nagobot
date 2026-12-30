@@ -17,7 +17,7 @@ With custom API base URL:
 exec: {{WORKSPACE}}/bin/nagobot set-provider-key --provider <name> --api-key <api_key> --api-base <url>
 ```
 
-Supported providers: `openai`, `openrouter`, `deepseek`, `moonshot-cn`, `moonshot-global`, `zhipu-cn`, `zhipu-global`, `opencode-go`, and `qwen` (image generation only; see the image skill).
+Supported providers: `openai`, `openrouter`, `deepseek`, `moonshot-cn`, `moonshot-global`, `zhipu-cn`, `zhipu-global`, `opencode-go`.
 
 Gemini is reachable through `openrouter` (`google/gemini-*`); MiMo and MiniMax are reachable through `openrouter` or `opencode-go`. xAI/Grok is not registered.
 

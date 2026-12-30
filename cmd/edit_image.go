@@ -39,7 +39,7 @@ var (
 
 var editImageCmd = &cobra.Command{
 	Use:     "edit-image --image <path> [--image <path>...] --prompt <text> [flags]",
-	Short:   "Edit / compose with reference images (Qwen-Image or GPT Image) and save the result",
+	Short:   "Edit / compose with reference images (OpenRouter or OpenAI) and save the result",
 	GroupID: "internal",
 	RunE:    runEditImage,
 }
@@ -48,8 +48,8 @@ func init() {
 	editImageCmd.Flags().StringArrayVar(&editImageImages, "image", nil, "Reference image path. Repeat for multiple references (image[] in the API).")
 	editImageCmd.Flags().StringVar(&editImageMask, "mask", "", "Optional PNG mask. Transparent regions are the editable area. Applies to the first --image. --provider openai only.")
 	editImageCmd.Flags().StringVarP(&editImagePrompt, "prompt", "p", "", "Edit instruction (required). Refer to inputs as 'image 1', 'image 2', etc.")
-	editImageCmd.Flags().StringVar(&editImageProvider, "provider", defaultImageProvider, "qwen | openrouter | openai (direct API)")
-	editImageCmd.Flags().StringVar(&editImageModel, "model", "", "Image model name as understood by the chosen provider (default: qwen-image-3.5 on qwen, gpt-image-2.6-flare elsewhere)")
+	editImageCmd.Flags().StringVar(&editImageProvider, "provider", "openrouter", "openrouter | openai (direct API)")
+	editImageCmd.Flags().StringVar(&editImageModel, "model", "", "Image model name as understood by the chosen provider (default: "+defaultOpenRouterImageModel+" on openrouter, "+defaultOpenAIImageModel+" on openai)")
 	editImageCmd.Flags().StringVar(&editImageSize, "size", "auto", "auto | 1024x1024 | 1536x1024 | 1024x1536")
 	editImageCmd.Flags().StringVar(&editImageQuality, "quality", "auto", "auto | low | medium | high")
 	editImageCmd.Flags().StringVar(&editImageFormat, "format", "png", "png | jpeg | webp")
@@ -133,14 +133,12 @@ func runEditImage(_ *cobra.Command, _ []string) error {
 
 	var result editResult
 	switch provider {
-	case qwenProvider:
-		result, err = editViaQwen(cfg, p)
 	case "openrouter":
 		result, err = editViaOpenRouter(cfg, p)
 	case "openai":
 		result, err = editViaOpenAI(cfg, p)
 	default:
-		return fmt.Errorf("--provider must be qwen, openrouter or openai (got %q)", editImageProvider)
+		return fmt.Errorf("--provider must be openrouter or openai (got %q)", editImageProvider)
 	}
 	if err != nil {
 		return err

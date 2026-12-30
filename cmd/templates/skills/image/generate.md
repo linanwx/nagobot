@@ -1,10 +1,10 @@
 # Generate image (text → image)
 
-Pure text-to-image via Qwen-Image 3.5. Use when the user has NOT attached a reference image and wants a generated picture / illustration / photo / scene / character art.
+Pure text-to-image via MAI-Image 2.7. Use when the user has NOT attached a reference image and wants a generated picture / illustration / photo / scene / character art.
 
 ## Workflow
 
-1. Compose a clear, descriptive prompt. Include subject, style, lighting, framing.
+1. Compose a clear, descriptive prompt. English usually performs best — include subject, style, lighting, framing.
 2. Run:
 ```
 exec: {{WORKSPACE}}/bin/nagobot generate-image --prompt "<prompt>" --size 1024x1024
@@ -16,7 +16,7 @@ exec: {{WORKSPACE}}/bin/nagobot generate-image --prompt "<prompt>" --size 1024x1
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--prompt` (required) | — | Up to about 4,500 tokens. Chinese and English both work. |
+| `--prompt` (required) | — | What to draw. |
 | `--n` | `1` | 1-10. Cost scales linearly. With `--n > 1`, output paths are `path_0` / `path_1` / … and an index suffix is appended to filenames. |
 
 For shared flags (`--provider`, `--model`, `--size`, `--quality`, `--format`, `--compression`, `--output`) see the parent `SKILL.md`.
@@ -35,11 +35,10 @@ Successful output:
 ---
 command: generate-image
 status: ok
-provider: qwen
-model: qwen-image-3.5
+model: microsoft/mai-image-2.7
 count: "1"
-input_tokens: "0"
-output_tokens: "0"
+input_tokens: "18"
+output_tokens: "1372"
 size: 1536x1024
 format: png
 path_0: /home/me/.nagobot/workspace/media/img-20260502-143012.png

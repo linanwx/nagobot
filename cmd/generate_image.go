@@ -18,13 +18,12 @@ import (
 )
 
 const (
-	defaultImageProvider  = qwenProvider
-	defaultQwenImageModel = "qwen-image-3.5"
+	defaultOpenRouterImageModel = "microsoft/mai-image-2.7"
 
-	// defaultGPTImageModel is the speed tier of GPT Image 2.6. Measured
+	// defaultOpenAIImageModel is the speed tier of GPT Image 2.6. Measured
 	// 2026-11-21 against gpt-image-2 at medium 1024x1024: 5.3s vs 20.9s for
 	// the same prompt. The quality tier is gpt-image-2.6-sunburst.
-	defaultGPTImageModel = "gpt-image-2.6-flare"
+	defaultOpenAIImageModel = "gpt-image-2.6-flare"
 
 	openaiImagesEndpointDefault = "https://api.openai.com/v1/images/generations"
 	openaiImagesAPIBaseDefault  = "https://api.openai.com"
@@ -45,15 +44,15 @@ var (
 
 var generateImageCmd = &cobra.Command{
 	Use:     "generate-image --prompt <text> [flags]",
-	Short:   "Generate an image (Qwen-Image or GPT Image) and save it to disk",
+	Short:   "Generate an image (OpenRouter or OpenAI) and save it to disk",
 	GroupID: "internal",
 	RunE:    runGenerateImage,
 }
 
 func init() {
 	generateImageCmd.Flags().StringVarP(&genImagePrompt, "prompt", "p", "", "Image prompt (required)")
-	generateImageCmd.Flags().StringVar(&genImageProvider, "provider", defaultImageProvider, "qwen | openrouter | openai (direct API)")
-	generateImageCmd.Flags().StringVar(&genImageModel, "model", "", "Image model name as understood by the chosen provider (default: qwen-image-3.5 on qwen, gpt-image-2.6-flare elsewhere)")
+	generateImageCmd.Flags().StringVar(&genImageProvider, "provider", "openrouter", "openrouter | openai (direct API)")
+	generateImageCmd.Flags().StringVar(&genImageModel, "model", "", "Image model name as understood by the chosen provider (default: "+defaultOpenRouterImageModel+" on openrouter, "+defaultOpenAIImageModel+" on openai)")
 	generateImageCmd.Flags().StringVar(&genImageSize, "size", "auto", "auto | 1024x1024 | 1536x1024 | 1024x1536")
 	generateImageCmd.Flags().StringVar(&genImageQuality, "quality", "auto", "auto | low | medium | high")
 	generateImageCmd.Flags().StringVar(&genImageFormat, "format", "png", "png | jpeg | webp")
@@ -70,10 +69,10 @@ func imageModelFor(provider, model string) string {
 	if m := strings.TrimSpace(model); m != "" {
 		return m
 	}
-	if provider == qwenProvider {
-		return defaultQwenImageModel
+	if provider == "openai" {
+		return defaultOpenAIImageModel
 	}
-	return defaultGPTImageModel
+	return defaultOpenRouterImageModel
 }
 
 // imageGenParams is the validated, provider-agnostic input.
@@ -137,14 +136,12 @@ func runGenerateImage(_ *cobra.Command, _ []string) error {
 
 	var result imageGenResult
 	switch provider {
-	case qwenProvider:
-		result, err = generateViaQwen(cfg, params)
 	case "openrouter":
 		result, err = generateViaOpenRouter(cfg, params)
 	case "openai":
 		result, err = generateViaOpenAI(cfg, params)
 	default:
-		return fmt.Errorf("--provider must be qwen, openrouter or openai (got %q)", genImageProvider)
+		return fmt.Errorf("--provider must be openrouter or openai (got %q)", genImageProvider)
 	}
 	if err != nil {
 		return err

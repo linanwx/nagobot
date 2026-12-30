@@ -220,7 +220,6 @@ type ProvidersConfig struct {
 	ZhipuCN        *ProviderConfig   `json:"zhipuCN,omitempty" yaml:"zhipuCN,omitempty"`
 	ZhipuGlobal    *ProviderConfig   `json:"zhipuGlobal,omitempty" yaml:"zhipuGlobal,omitempty"`
 	OpenAI         *ProviderConfig   `json:"openai,omitempty" yaml:"openai,omitempty"`
-	Qwen           *ProviderConfig   `json:"qwen,omitempty" yaml:"qwen,omitempty"` // image generation only
 	OpenAIOAuth    *OAuthTokenConfig `json:"openaiOAuth,omitempty" yaml:"openaiOAuth,omitempty"`
 }
 
@@ -276,8 +275,6 @@ func (p *ProvidersConfig) GetProviderConfig(name string) *ProviderConfig {
 		return p.ZhipuCN
 	case "zhipu-global":
 		return p.ZhipuGlobal
-	case "qwen":
-		return p.Qwen
 	}
 	return nil
 }

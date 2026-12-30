@@ -1,6 +1,6 @@
 # Edit image (reference image(s) → image)
 
-Image-conditioned generation via Qwen-Image 3.5. Use when the user provides one or more reference images and asks to change something on them, combine them, or produce variations of a subject.
+Image-conditioned generation via MAI-Image 2.7. Use when the user provides one or more reference images and asks to change something on them, combine them, or produce variations of a subject.
 
 ## Workflow
 
@@ -21,9 +21,9 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--image` (required, repeatable) | — | Reference image. Add multiple `--image` flags for multi-reference compositing — the prompt then references them as `image 1` / `image 2`. PNG / JPEG / WebP, at most 10. |
+| `--image` (required, repeatable) | — | Reference image. Add multiple `--image` flags for multi-reference compositing — the prompt then references them as `image 1` / `image 2`. PNG / JPEG / WebP, at most 5. |
 | `--prompt` (required) | — | Edit instruction. Reference inputs as `image 1`, `image 2`. |
-| `--mask` | unset | Optional PNG mask. Transparent regions = the area to edit. Applies to the first `--image`. Needs `--provider openai`; `qwen` and `openrouter` refuse it. |
+| `--mask` | unset | Optional PNG mask. Transparent regions = the area to edit. Applies to the first `--image`. Needs `--provider openai`; the default `openrouter` refuses it. |
 
 For shared flags (`--provider`, `--model`, `--size`, `--quality`, `--format`, `--compression`, `--output`) see the parent `SKILL.md`.
 
@@ -65,11 +65,11 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 ---
 command: edit-image
 status: ok
-provider: qwen
-model: qwen-image-3.5
+provider: openrouter
+model: microsoft/mai-image-2.7
 images: "2"
-input_tokens: "0"
-output_tokens: "0"
+input_tokens: "460"
+output_tokens: "1372"
 size: 1536x1024
 format: png
 path: /Users/me/.nagobot/workspace/media/edit-20260502-143012.png

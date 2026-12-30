@@ -1,10 +1,10 @@
 ---
 name: image
-description: Generate or edit images via Qwen-Image 3.5 (text-to-image or reference-based editing/composing). Best for photorealistic/creative imagery, posters, and multilingual/CJK text art; not for charts or interactive visuals (use `create-html`). Saves to disk only — always deliver via `send-image`.
+description: Generate or edit images via MAI-Image 2.7 (text-to-image or reference-based editing/composing). Best for photorealistic/creative imagery, posters, and multilingual/CJK text art; not for charts or interactive visuals (use `create-html`). Saves to disk only — always deliver via `send-image`.
 ---
 # Image (generate / edit)
 
-Both workflows call Qwen-Image 3.5 (Alibaba Cloud Model Studio) by default via the `nagobot` CLI, save the result under `{{WORKSPACE}}/media/`, and print the saved path. They never deliver — always hand the path off to the `send-image` skill afterwards (it owns channel-specific syntax and fallback behavior).
+Both workflows call MAI-Image 2.7 through OpenRouter by default via the `nagobot` CLI, save the result under `{{WORKSPACE}}/media/`, and print the saved path. They never deliver — always hand the path off to the `send-image` skill afterwards (it owns channel-specific syntax and fallback behavior).
 
 ## Pick the right reference file
 
@@ -21,18 +21,20 @@ The split is purely on input modality. If you have at least one reference image 
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--provider` | `qwen` | `qwen` (Alibaba Cloud Model Studio), `openrouter` (OpenRouter Images API) or `openai` (direct API). Use `openai` only for `--mask` edits. |
-| `--model` | per provider | `qwen-image-3.5` on `qwen`, `gpt-image-2.6-flare` on the other two. |
-| `--size` | `auto` | `auto` / `1024x1024` / `1536x1024` (landscape) / `1024x1536` (portrait), up to `2048x2048`. Pass it explicitly. |
-| `--background` | `auto` | `auto` / `opaque` / `transparent`. Transparent gives a real alpha channel (stickers, logos, cut-outs). |
-| `--quality` | `auto` | `low` / `medium` / `high`. Only on `openrouter` / `openai`; `qwen` refuses it. |
-| `--format`, `--compression` | `png` | `jpeg` / `webp` and 0-100 compression. Only on `openrouter` / `openai`; `qwen` always returns PNG. |
+| `--provider` | `openrouter` | `openrouter` (OpenRouter Images API) or `openai` (direct API). Use `openai` only for `--mask` edits. |
+| `--model` | per provider | `microsoft/mai-image-2.7` on `openrouter`, `gpt-image-2.6-flare` on `openai`. |
+| `--size` | `auto` | `auto` / `1024x1024` / `1536x1024` (landscape) / `1024x1536` (portrait), up to `2048x2048`; each side at least 768. **Always pass it explicitly.** |
+| `--background` | `auto` | `auto` / `opaque` / `transparent`. Transparent gives a real alpha channel (stickers, logos, cut-outs) and needs `png` or `webp`. |
+| `--quality` | `auto` | `low` / `medium` / `high`. Only with `--provider openai`; the default model has no quality setting. |
+| `--format` | `png` | The default model returns PNG only. `jpeg` / `webp` need `--provider openai`. |
+| `--compression` | unset | 0-100, jpeg/webp only. |
 | `--output` | auto | Defaults to `{{WORKSPACE}}/media/<command>-<timestamp>.<ext>`. |
 
 ## Cost & latency
 
-- **Provider**: `qwen` needs its own key (`set-provider-key --provider qwen`, see manage-config). Keys are regional: the default endpoint is Singapore, any other region or a workspace domain goes in `--api-base`.
-- **Pricing** (`qwen`): $0.012 per image, $0.024 above 2.25 megapixels, plus $0.008 per reference image.
+- **Provider**: `openrouter` needs the OpenRouter key; `openai` needs the OpenAI key and reachability to `api.openai.com`.
+- **Pricing** (default model): grows with output area, about $0.035 for 1024x1024 and $0.14 for 2048x2048.
+- **Latency**: about 30s for 1024x1024, longer for larger sizes. Do not pre-emptively retry.
 - `--n` (generate) and multi-variation grids (edit) multiply cost — use only when the user wants choices.
 
 ## When NOT to use this skill

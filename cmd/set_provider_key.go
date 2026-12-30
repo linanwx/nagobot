@@ -14,7 +14,7 @@ import (
 
 var setProviderKeyCmd = &cobra.Command{
 	Use:     "set-provider-key",
-	Short:   "Manage provider API keys",
+	Short:   "Manage LLM provider API keys",
 	GroupID: "internal",
 	Long: `Add, list, or remove API keys for LLM providers.
 
@@ -50,7 +50,7 @@ func runSetProviderKey(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
-	supported := append(provider.SupportedProviders(), qwenProvider)
+	supported := provider.SupportedProviders()
 
 	// --list: show all providers and key status
 	if provKeyList {
