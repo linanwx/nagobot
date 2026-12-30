@@ -118,3 +118,22 @@ func TestGenerateViaOpenRouter(t *testing.T) {
 		t.Errorf("background = %v", got["background"])
 	}
 }
+
+func TestGenerateMAIImageSendsOneRequestPerImage(t *testing.T) {
+	var got map[string]any
+	cfg, done := openrouterTestServer(t, &got)
+	defer done()
+
+	res, err := generateViaOpenRouter(cfg, imageGenParams{
+		Model: "mai-image-2.7", Prompt: "a cat", N: 3, Format: "png", Compression: -1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Bytes) != 3 || res.InputTokens != 36 || res.OutputTokens != 102 {
+		t.Fatalf("result = %d images, %d/%d tokens", len(res.Bytes), res.InputTokens, res.OutputTokens)
+	}
+	if got["model"] != "microsoft/mai-image-2.7" || got["n"] != float64(1) {
+		t.Errorf("model = %v, n = %v", got["model"], got["n"])
+	}
+}

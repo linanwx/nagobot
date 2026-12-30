@@ -22,7 +22,7 @@ The split is purely on input modality. If you have at least one reference image 
 | Flag | Default | Notes |
 |---|---|---|
 | `--provider` | `openrouter` | `openrouter` (OpenRouter Images API) or `openai` (direct API). Use `openai` only for `--mask` edits. |
-| `--model` | `gpt-image-2.6-flare` | Speed tier, right for almost everything. `gpt-image-2.6-sunburst` is the precision tier (about 2x slower, same token price): use it for dense text, fine detail, or an edit that must preserve the original closely. |
+| `--model` | `gpt-image-2.6-flare` | Speed tier, right for almost everything. `gpt-image-2.6-sunburst` is the precision tier (about 2x slower, same token price): use it for dense text, fine detail, or an edit that must preserve the original closely. `mai-image-2.7` is Microsoft MAI-Image 2.7, only with `--provider openrouter`: PNG only, up to `2048x2048` with each side at least 768, at most 5 reference images, no `--quality`; about 30s and $0.035 for 1024x1024. |
 | `--size` | `auto` | `auto` / `1024x1024` / `1536x1024` (landscape) / `1024x1536` (portrait); larger sizes like `2048x2048` and `3840x2160` also work. **Always pass explicit `--size` and `--quality`** (`auto` tends to default to expensive high-res/high-quality output). |
 | `--quality` | `auto` | `low` / `medium` / `high`. Default to `medium` unless the user asks for draft or premium. |
 | `--format` | `png` | `png`, `jpeg` or `webp`. |
