@@ -18,12 +18,10 @@ import (
 )
 
 const (
-	defaultOpenRouterImageModel = "microsoft/mai-image-2.7"
-
-	// defaultOpenAIImageModel is the speed tier of GPT Image 2.6. Measured
+	// defaultImageModel is the speed tier of GPT Image 2.6. Measured
 	// 2026-11-21 against gpt-image-2 at medium 1024x1024: 5.3s vs 20.9s for
 	// the same prompt. The quality tier is gpt-image-2.6-sunburst.
-	defaultOpenAIImageModel = "gpt-image-2.6-flare"
+	defaultImageModel = "gpt-image-2.6-flare"
 
 	openaiImagesEndpointDefault = "https://api.openai.com/v1/images/generations"
 	openaiImagesAPIBaseDefault  = "https://api.openai.com"
@@ -44,7 +42,7 @@ var (
 
 var generateImageCmd = &cobra.Command{
 	Use:     "generate-image --prompt <text> [flags]",
-	Short:   "Generate an image (OpenRouter or OpenAI) and save it to disk",
+	Short:   "Generate an image (GPT Image via OpenRouter or OpenAI) and save it to disk",
 	GroupID: "internal",
 	RunE:    runGenerateImage,
 }
@@ -52,7 +50,7 @@ var generateImageCmd = &cobra.Command{
 func init() {
 	generateImageCmd.Flags().StringVarP(&genImagePrompt, "prompt", "p", "", "Image prompt (required)")
 	generateImageCmd.Flags().StringVar(&genImageProvider, "provider", "openrouter", "openrouter | openai (direct API)")
-	generateImageCmd.Flags().StringVar(&genImageModel, "model", "", "Image model name as understood by the chosen provider (default: "+defaultOpenRouterImageModel+" on openrouter, "+defaultOpenAIImageModel+" on openai)")
+	generateImageCmd.Flags().StringVar(&genImageModel, "model", defaultImageModel, "Image model name as understood by the chosen provider")
 	generateImageCmd.Flags().StringVar(&genImageSize, "size", "auto", "auto | 1024x1024 | 1536x1024 | 1024x1536")
 	generateImageCmd.Flags().StringVar(&genImageQuality, "quality", "auto", "auto | low | medium | high")
 	generateImageCmd.Flags().StringVar(&genImageFormat, "format", "png", "png | jpeg | webp")
@@ -62,17 +60,6 @@ func init() {
 	generateImageCmd.Flags().StringVarP(&genImageOutput, "output", "o", "", "Output file path. Default: {workspace}/media/img-{ts}.{ext}; with n>1 the index is appended.")
 	_ = generateImageCmd.MarkFlagRequired("prompt")
 	rootCmd.AddCommand(generateImageCmd)
-}
-
-// imageModelFor returns the requested model, or the chosen provider's default.
-func imageModelFor(provider, model string) string {
-	if m := strings.TrimSpace(model); m != "" {
-		return m
-	}
-	if provider == "openai" {
-		return defaultOpenAIImageModel
-	}
-	return defaultOpenRouterImageModel
 }
 
 // imageGenParams is the validated, provider-agnostic input.
@@ -118,9 +105,8 @@ func runGenerateImage(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	provider := strings.ToLower(strings.TrimSpace(genImageProvider))
 	params := imageGenParams{
-		Model:       imageModelFor(provider, genImageModel),
+		Model:       genImageModel,
 		Prompt:      prompt,
 		N:           genImageN,
 		Format:      format,
@@ -134,6 +120,7 @@ func runGenerateImage(_ *cobra.Command, _ []string) error {
 		params.Quality = q
 	}
 
+	provider := strings.ToLower(strings.TrimSpace(genImageProvider))
 	var result imageGenResult
 	switch provider {
 	case "openrouter":
@@ -156,7 +143,7 @@ func runGenerateImage(_ *cobra.Command, _ []string) error {
 		{"command", "generate-image"},
 		{"status", "ok"},
 		{"provider", provider},
-		{"model", params.Model},
+		{"model", genImageModel},
 		{"count", fmt.Sprintf("%d", len(outputs))},
 		{"input_tokens", fmt.Sprintf("%d", result.InputTokens)},
 		{"output_tokens", fmt.Sprintf("%d", result.OutputTokens)},

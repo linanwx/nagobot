@@ -56,12 +56,15 @@ type openrouterImgResponse struct {
 	} `json:"error,omitempty"`
 }
 
-// openrouterImageModel maps bare OpenAI model names onto
+// openrouterImageModel maps the OpenAI and MAI model names the skill documents onto
 // OpenRouter's vendor-prefixed ids; a name that already has a vendor prefix
 // is passed through, so other vendors' image models stay reachable.
 func openrouterImageModel(model string) string {
 	if strings.Contains(model, "/") {
 		return model
+	}
+	if strings.HasPrefix(model, "mai-image-") {
+		return "microsoft/" + model
 	}
 	return "openai/" + model
 }
@@ -129,15 +132,19 @@ func generateViaOpenRouter(cfg *config.Config, p imageGenParams) (imageGenResult
 	if err != nil {
 		return imageGenResult{}, err
 	}
-	// One request per image: single-image models reject n > 1.
+	// MAI models return one image per request and reject n > 1.
+	requests, perRequest := 1, p.N
+	if strings.HasPrefix(openrouterImageModel(p.Model), "microsoft/") {
+		requests, perRequest = p.N, 1
+	}
 	var result imageGenResult
-	for i := 0; i < p.N; i++ {
+	for i := 0; i < requests; i++ {
 		imgs, in, out, err := openrouterImages(cfg, openrouterImgRequest{
-			Model: p.Model, Prompt: p.Prompt, N: 1, Size: p.Size, Quality: p.Quality,
+			Model: p.Model, Prompt: p.Prompt, N: perRequest, Size: p.Size, Quality: p.Quality,
 			OutputFormat: p.Format, OutputCompression: comp, Background: p.Background,
 		})
 		if err != nil {
-			return imageGenResult{}, fmt.Errorf("image %d of %d: %w", i+1, p.N, err)
+			return imageGenResult{}, err
 		}
 		result.Bytes = append(result.Bytes, imgs...)
 		result.InputTokens += in

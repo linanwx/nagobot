@@ -119,13 +119,13 @@ func TestGenerateViaOpenRouter(t *testing.T) {
 	}
 }
 
-func TestGenerateViaOpenRouterSendsOneRequestPerImage(t *testing.T) {
+func TestGenerateMAIImageSendsOneRequestPerImage(t *testing.T) {
 	var got map[string]any
 	cfg, done := openrouterTestServer(t, &got)
 	defer done()
 
 	res, err := generateViaOpenRouter(cfg, imageGenParams{
-		Model: defaultOpenRouterImageModel, Prompt: "a cat", N: 3, Format: "png", Compression: -1,
+		Model: "mai-image-2.7", Prompt: "a cat", N: 3, Format: "png", Compression: -1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -133,19 +133,7 @@ func TestGenerateViaOpenRouterSendsOneRequestPerImage(t *testing.T) {
 	if len(res.Bytes) != 3 || res.InputTokens != 36 || res.OutputTokens != 102 {
 		t.Fatalf("result = %d images, %d/%d tokens", len(res.Bytes), res.InputTokens, res.OutputTokens)
 	}
-	if got["n"] != float64(1) {
-		t.Errorf("n = %v, want 1", got["n"])
-	}
-}
-
-func TestImageModelDefaultFollowsProvider(t *testing.T) {
-	for _, c := range []struct{ provider, model, want string }{
-		{"openrouter", "", "microsoft/mai-image-2.7"},
-		{"openai", " ", "gpt-image-2.6-flare"},
-		{"openrouter", "vendor/other", "vendor/other"},
-	} {
-		if got := imageModelFor(c.provider, c.model); got != c.want {
-			t.Errorf("imageModelFor(%q, %q) = %q, want %q", c.provider, c.model, got, c.want)
-		}
+	if got["model"] != "microsoft/mai-image-2.7" || got["n"] != float64(1) {
+		t.Errorf("model = %v, n = %v", got["model"], got["n"])
 	}
 }

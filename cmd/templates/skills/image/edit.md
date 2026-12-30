@@ -1,6 +1,6 @@
 # Edit image (reference image(s) → image)
 
-Image-conditioned generation via MAI-Image 2.7. Use when the user provides one or more reference images and asks to change something on them, combine them, or produce variations of a subject.
+Image-conditioned generation via GPT Image 2.6. Use when the user provides one or more reference images and asks to change something on them, combine them, or produce variations of a subject.
 
 ## Workflow
 
@@ -13,7 +13,7 @@ Image-conditioned generation via MAI-Image 2.7. Use when the user provides one o
 exec: {{WORKSPACE}}/bin/nagobot edit-image \
   --image <path1> [--image <path2> ...] \
   --prompt "<instruction>" \
-  --size 1024x1024
+  --size 1024x1024 --quality medium
 ```
 4. Read the printed `path` and hand off to the `send-image` skill.
 
@@ -21,7 +21,7 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--image` (required, repeatable) | — | Reference image. Add multiple `--image` flags for multi-reference compositing — the prompt then references them as `image 1` / `image 2`. PNG / JPEG / WebP, at most 5. |
+| `--image` (required, repeatable) | — | Reference image. Add multiple `--image` flags for multi-reference compositing — the prompt then references them as `image 1` / `image 2`. PNG / JPEG / WebP. |
 | `--prompt` (required) | — | Edit instruction. Reference inputs as `image 1`, `image 2`. |
 | `--mask` | unset | Optional PNG mask. Transparent regions = the area to edit. Applies to the first `--image`. Needs `--provider openai`; the default `openrouter` refuses it. |
 
@@ -37,7 +37,7 @@ Each call returns exactly one image. For multiple variations (e.g. "5 different 
 exec: {{WORKSPACE}}/bin/nagobot edit-image \
   --image /Users/me/.nagobot/workspace/media/portrait.jpg \
   --prompt "Replace only the clothing with a charcoal wool overcoat. Preserve face, hair, body shape, hands, pose, background, and lighting exactly." \
-  --size 1024x1024
+  --quality medium
 ```
 
 ### Multi-image: compose two people
@@ -47,7 +47,7 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
   --image /path/to/person1.jpg \
   --image /path/to/person2.jpg \
   --prompt "Studio portrait of the two women from image 1 and image 2 standing side by side. Preserve each face and hair faithfully. Clean studio background, even lighting, both women full-body." \
-  --size 1536x1024
+  --size 1536x1024 --quality medium
 ```
 
 ### Multi-variation grid: one prompt → 4 styles
@@ -56,7 +56,7 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 exec: {{WORKSPACE}}/bin/nagobot edit-image \
   --image /path/to/portrait.jpg \
   --prompt "Show the person from image 1 in 4 different sunglasses styles arranged as a 2x2 labeled grid: aviator, round wireframe, wayfarer, cat-eye. Preserve face shape, hair, skin tone, and the original background. Label each cell with the style name." \
-  --size 1536x1024
+  --size 1536x1024 --quality medium
 ```
 
 ## Successful output
@@ -66,11 +66,12 @@ exec: {{WORKSPACE}}/bin/nagobot edit-image \
 command: edit-image
 status: ok
 provider: openrouter
-model: microsoft/mai-image-2.7
+model: gpt-image-2.6-flare
 images: "2"
 input_tokens: "460"
 output_tokens: "1372"
 size: 1536x1024
+quality: medium
 format: png
 path: /Users/me/.nagobot/workspace/media/edit-20260502-143012.png
 ---

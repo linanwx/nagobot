@@ -53,6 +53,6 @@ Rules:
 
 ## When NOT to use this skill
 
-- **Photorealistic images / generated art** → use the `image` skill (text-to-image / image edit).
+- **Photorealistic images / generated art** → use the `image` skill (text-to-image / image edit via GPT Image 2.6).
 - **Sending a file the user already has** → use `send-image` or hand the path off directly.
 - **A quick text answer that doesn't need a hosted page** → just reply in chat.
