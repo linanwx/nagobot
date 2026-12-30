@@ -46,7 +46,7 @@ Discord bot channel for DMs and guild text channels. Group chats share a session
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and create a new application.
 2. Navigate to **Bot** and click **Reset Token** to generate a bot token.
 3. Under **Privileged Gateway Intents**, enable **MESSAGE CONTENT INTENT**.
-4. Navigate to **OAuth2 → URL Generator**, select the `bot` scope with `Send Messages` and `Add Reactions` permissions, then use the generated URL to invite the bot to your server.
+4. Navigate to **OAuth2 → URL Generator**, select the `bot` scope with `Send Messages`, `Add Reactions` and `Read Message History` permissions, then use the generated URL to invite the bot to your server.
 
 ### Configuration
 

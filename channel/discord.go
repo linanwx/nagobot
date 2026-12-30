@@ -106,12 +106,15 @@ func (d *DiscordChannel) newSession() (*discordgo.Session, error) {
 
 	dg.Identify.Intents = discordgo.IntentsGuildMessages |
 		discordgo.IntentsDirectMessages |
+		discordgo.IntentsGuildMessageReactions |
+		discordgo.IntentsDirectMessageReactions |
 		discordgo.IntentMessageContent
 
 	// An abandoned session's own reconnect loop may revive it later and
 	// reconnect to the gateway; drop its events so only the current session's
 	// messages are processed.
 	dg.AddHandler(d.sessionHandler())
+	dg.AddHandler(d.reactionHandler())
 
 	// Explicit handshake timeout (gorilla's default is 45s): fail fast so the
 	// bounded Open() below spends its budget on the reads that have no deadline.
@@ -132,6 +135,17 @@ func (d *DiscordChannel) sessionHandler() func(*discordgo.Session, *discordgo.Me
 			return
 		}
 		d.handleMessageCreate(s, m)
+	}
+}
+
+// reactionHandler returns the MessageReactionAdd handler bound to this channel,
+// with the same stale-session guard as sessionHandler.
+func (d *DiscordChannel) reactionHandler() func(*discordgo.Session, *discordgo.MessageReactionAdd) {
+	return func(s *discordgo.Session, r *discordgo.MessageReactionAdd) {
+		if s != d.currentSession() {
+			return
+		}
+		d.handleReactionAdd(s, r)
 	}
 }
 
@@ -528,12 +542,7 @@ func (d *DiscordChannel) handleMessageCreate(s *discordgo.Session, m *discordgo.
 		return
 	}
 
-	// Guild allowlist check.
-	if m.GuildID != "" && len(d.allowedGuilds) > 0 && !d.allowedGuilds[m.GuildID] {
-		return
-	}
-	// User allowlist check.
-	if len(d.allowedUsers) > 0 && !d.allowedUsers[m.Author.ID] {
+	if !d.allowed(m.GuildID, m.Author.ID) {
 		return
 	}
 
@@ -549,22 +558,7 @@ func (d *DiscordChannel) handleMessageCreate(s *discordgo.Session, m *discordgo.
 		text = strings.ReplaceAll(text, "<@!"+u.ID+">", "@"+name)
 	}
 
-	metadata := map[string]string{
-		"chat_id":  m.ChannelID,
-		"guild_id": m.GuildID,
-	}
-
-	if m.GuildID != "" {
-		metadata["chat_type"] = "group"
-	} else {
-		metadata["chat_type"] = "dm"
-	}
-
-	// Enrich metadata with thread / forum-post context when the message arrives
-	// in a thread. Silently no-ops for regular channels and on API errors.
-	for k, v := range threadContext(s, m.ChannelID) {
-		metadata[k] = v
-	}
+	metadata := discordMetadata(s, m.ChannelID, m.GuildID)
 
 	// Handle attachments. A quoted message's attachments join this turn's
 	// media too: the person is pointing at them, and the quote text alone
@@ -613,12 +607,118 @@ func (d *DiscordChannel) handleMessageCreate(s *discordgo.Session, m *discordgo.
 		}
 	}
 
+	d.enqueue(msg)
+}
+
+// handleReactionAdd turns a person's reaction on one of our own messages into
+// an ordinary inbound message that quotes the message reacted to.
+func (d *DiscordChannel) handleReactionAdd(s *discordgo.Session, r *discordgo.MessageReactionAdd) {
+	self := s.State.User
+	if self == nil || r.UserID == self.ID {
+		return
+	}
+	if r.Member != nil && r.Member.User != nil && r.Member.User.Bot {
+		return
+	}
+	if !d.allowed(r.GuildID, r.UserID) {
+		return
+	}
+
+	// The event names the message only by ID. In a guild, fetching it requires
+	// the Read Message History permission.
+	target, err := s.ChannelMessage(r.ChannelID, r.MessageID)
+	if err != nil {
+		logger.Warn("discord reaction dropped: cannot fetch the message reacted to",
+			"channelID", r.ChannelID, "messageID", r.MessageID, "err", err)
+		return
+	}
+	if target.Author == nil || target.Author.ID != self.ID {
+		return
+	}
+
+	metadata := discordMetadata(s, r.ChannelID, r.GuildID)
+	if rc := discordReplyContext(target); rc != "" {
+		metadata["reply_context"] = rc
+	}
+
+	// Message.ID stays empty: it is where lifecycle emoji are placed, and the
+	// only message here is our own.
+	d.enqueue(&Message{
+		ChannelID: "discord:" + r.ChannelID,
+		UserID:    r.UserID,
+		Username:  reactorName(s, r),
+		Text:      "[reacted with " + emojiText(r.Emoji) + "]",
+		ReplyTo:   r.MessageID,
+		Metadata:  metadata,
+	})
+}
+
+// reactorName resolves the display name of whoever reacted. Guild events carry
+// the member; DM events carry only the user ID.
+func reactorName(s *discordgo.Session, r *discordgo.MessageReactionAdd) string {
+	var u *discordgo.User
+	if r.Member != nil {
+		u = r.Member.User
+	}
+	if u == nil {
+		var err error
+		if u, err = s.User(r.UserID); err != nil {
+			logger.Warn("discord user lookup failed", "id", r.UserID, "err", err)
+			return ""
+		}
+	}
+	if u.GlobalName != "" {
+		return u.GlobalName
+	}
+	return u.Username
+}
+
+// emojiText renders a reaction emoji as text: the character itself for a
+// Unicode emoji, :name: for a custom one.
+func emojiText(e discordgo.Emoji) string {
+	if e.ID == "" {
+		return e.Name
+	}
+	if e.Name == "" { // a custom emoji that was since deleted
+		return "a custom emoji"
+	}
+	return ":" + e.Name + ":"
+}
+
+// allowed applies the guild and user allowlists. guildID is empty for DMs.
+func (d *DiscordChannel) allowed(guildID, userID string) bool {
+	if guildID != "" && len(d.allowedGuilds) > 0 && !d.allowedGuilds[guildID] {
+		return false
+	}
+	return len(d.allowedUsers) == 0 || d.allowedUsers[userID]
+}
+
+// enqueue hands a message to the dispatcher without ever blocking the gateway.
+func (d *DiscordChannel) enqueue(msg *Message) {
 	select {
 	case d.messages <- msg:
 	case <-d.done:
 	default:
 		logger.Warn("discord message buffer full, dropping message")
 	}
+}
+
+// discordMetadata builds the metadata every inbound event carries: where it
+// happened and, inside a thread, the thread / forum-post context (silently
+// absent for regular channels and on API errors).
+func discordMetadata(s *discordgo.Session, channelID, guildID string) map[string]string {
+	metadata := map[string]string{
+		"chat_id":   channelID,
+		"guild_id":  guildID,
+		"chat_type": "dm",
+	}
+	if guildID != "" {
+		metadata["chat_type"] = "group"
+	}
+	for k, v := range threadContext(s, channelID) {
+		metadata[k] = v
+	}
+	return metadata
 }
 
 // threadContext fetches the current channel (and its parent if the channel is a
