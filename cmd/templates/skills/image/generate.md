@@ -1,13 +1,13 @@
 # Generate image (text → image)
 
-Pure text-to-image via GPT Image 2.6. Use when the user has NOT attached a reference image and wants a generated picture / illustration / photo / scene / character art.
+Pure text-to-image via Qwen-Image 3.5. Use when the user has NOT attached a reference image and wants a generated picture / illustration / photo / scene / character art.
 
 ## Workflow
 
-1. Compose a clear, descriptive prompt. English usually performs best — include subject, style, lighting, framing.
+1. Compose a clear, descriptive prompt. Include subject, style, lighting, framing.
 2. Run:
 ```
-exec: {{WORKSPACE}}/bin/nagobot generate-image --prompt "<prompt>" --size 1024x1024 --quality medium
+exec: {{WORKSPACE}}/bin/nagobot generate-image --prompt "<prompt>" --size 1024x1024
 ```
 3. Read the printed `path_0` (and `path_1`, … when `--n > 1`).
 4. Hand the path to the `send-image` skill — that skill owns delivery rules for the current channel. Do not reproduce its syntax from memory.
@@ -16,7 +16,7 @@ exec: {{WORKSPACE}}/bin/nagobot generate-image --prompt "<prompt>" --size 1024x1
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--prompt` (required) | — | Up to 32k chars. |
+| `--prompt` (required) | — | Up to about 4,500 tokens. Chinese and English both work. |
 | `--n` | `1` | 1-10. Cost scales linearly. With `--n > 1`, output paths are `path_0` / `path_1` / … and an index suffix is appended to filenames. |
 
 For shared flags (`--provider`, `--model`, `--size`, `--quality`, `--format`, `--compression`, `--output`) see the parent `SKILL.md`.
@@ -26,7 +26,7 @@ For shared flags (`--provider`, `--model`, `--size`, `--quality`, `--format`, `-
 ```
 exec: {{WORKSPACE}}/bin/nagobot generate-image \
   --prompt "A neon-lit Shibuya alley at night, 35mm photoreal, light rain" \
-  --size 1536x1024 --quality medium
+  --size 1536x1024
 ```
 
 Successful output:
@@ -35,12 +35,12 @@ Successful output:
 ---
 command: generate-image
 status: ok
-model: gpt-image-2.6-flare
+provider: qwen
+model: qwen-image-3.5
 count: "1"
-input_tokens: "18"
-output_tokens: "1372"
+input_tokens: "0"
+output_tokens: "0"
 size: 1536x1024
-quality: medium
 format: png
 path_0: /home/me/.nagobot/workspace/media/img-20260502-143012.png
 ---
@@ -57,4 +57,4 @@ Then invoke `send-image` with `path_0` to deliver.
 
 ## Transparent background
 
-For a sticker, logo or cut-out, pass `--background transparent` (with `--format png` or `webp`). The output has a real alpha channel.
+For a sticker, logo or cut-out, pass `--background transparent`. The output has a real alpha channel.

@@ -312,6 +312,8 @@ func (c *Config) EnsureProviderConfigFor(providerName string) *ProviderConfig {
 		c.Providers.ZhipuCN = pc
 	case "zhipu-global":
 		c.Providers.ZhipuGlobal = pc
+	case "qwen":
+		c.Providers.Qwen = pc
 	default:
 		return nil
 	}
