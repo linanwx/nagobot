@@ -186,9 +186,10 @@ func (b *DeepSeekBalance) Check(ctx context.Context) (*BalanceInfo, error) {
 
 // MoonshotBalance checks balance via GET /v1/users/me/balance.
 type MoonshotBalance struct {
-	Name  string // e.g. "moonshot-cn" or "moonshot-global"
-	Base  string // e.g. "https://api.moonshot.cn/v1" or "https://api.moonshot.ai/v1"
-	KeyFn func() string
+	Name     string // e.g. "moonshot-cn" or "moonshot-global"
+	Base     string // e.g. "https://api.moonshot.cn/v1" or "https://api.moonshot.ai/v1"
+	Currency string // the response carries no currency: CNY on the cn site, USD on the global one
+	KeyFn    func() string
 }
 
 func (b *MoonshotBalance) Provider() string { return b.Name }
@@ -233,7 +234,7 @@ func (b *MoonshotBalance) Check(ctx context.Context) (*BalanceInfo, error) {
 		Provider:  b.Name,
 		Available: true,
 		Balances: []BalanceEntry{{
-			Currency: "CNY",
+			Currency: b.Currency,
 			Balance:  result.Data.AvailableBalance,
 			Detail:   fmt.Sprintf("voucher=%.2f cash=%.2f", result.Data.VoucherBalance, result.Data.CashBalance),
 		}},
