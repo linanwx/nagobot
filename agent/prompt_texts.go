@@ -14,6 +14,9 @@ var (
 	promptHeaderActiveSessions    = prompts.Declare("headers/active-sessions", prompts.OneLine())
 )
 
+// promptCalendarNight ends the calendar between 00:00 and 04:00.
+var promptCalendarNight = prompts.Declare("headers/calendar-night", prompts.OneLine(), prompts.WithVars("TODAY", "TOMORROW"))
+
 // GlobalAbout, WorldKnowledgeAbout and PeopleKnowledgeAbout are the header
 // lines of those blocks, for a session that binds the files instead of
 // receiving them injected (shown in the read result).

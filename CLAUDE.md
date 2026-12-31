@@ -282,7 +282,7 @@ Every provider here caches by prefix (tools → system → messages), so one cha
 | part | what | changes when |
 |---|---|---|
 | `Static` | agent template, every core section, `GLOBAL.md` | a template or GLOBAL.md is edited (i.e. on deploy) |
-| `Dynamic` | `current_context` (date + calendar) → `world_knowledge` → `people_knowledge` → `active_sessions` → the agent's per-session sections (USER.md, memory index, clarify, file-track) | midnight, the nightly crons, any session's dream, this session's reflect/dream/compression |
+| `Dynamic` | `current_context` (date + calendar) → `world_knowledge` → `people_knowledge` → `active_sessions` → the agent's per-session sections (USER.md, memory index, clarify, file-track) | midnight, 04:00 (the calendar's 0-4am note goes away), the nightly crons, any session's dream, this session's reflect/dream/compression |
 
 Before the split, `{{DATE}}`/`{{CALENDAR}}` sat in the very first section (`context`), so each midnight rewrote the prompt from there on; `{{SESSIONS_SUMMARY}}` sat mid-sections, so any session's dream did too. Inside `Dynamic` the order is least volatile first. **A section must not carry anything that moves on its own** — sections render into `Static`; put such content in a dynamic block instead. `TestStaticPromptIgnoresEverythingThatChangesOnItsOwn` changes the timezone, USER.md and the three nightly files and asserts `Static` is byte-identical. A workspace with a stale `active-sessions.md` still resolves (`resolvePlaceholders` fills `{{SESSIONS_SUMMARY}}` anywhere), only without the gain; the container entrypoint's `onboard --sync` removes it.
 

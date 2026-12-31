@@ -13,9 +13,14 @@ import (
 	"time"
 
 	"github.com/linanwx/nagobot/logger"
+	"github.com/linanwx/nagobot/prompts"
 )
 
 const dateLayout = "2006-01-02 (Monday)"
+
+// calendarNightEndHour is the local hour until which the calendar ends with
+// the note about what "today" and "tomorrow" usually mean at night.
+const calendarNightEndHour = 4
 
 // Agent builds a system prompt for a thread run.
 type Agent struct {
@@ -402,6 +407,16 @@ func formatCalendar(now time.Time) string {
 		if delta < 7 {
 			sb.WriteString("\n")
 		}
+	}
+
+	// Someone still awake before calendarNightEndHour usually means the
+	// previous date by "today".
+	if now.Hour() < calendarNightEndHour {
+		sb.WriteString("\n\n")
+		sb.WriteString(promptCalendarNight.Render(prompts.Vars{
+			"TODAY":    now.AddDate(0, 0, -1).Format(dateLayout),
+			"TOMORROW": now.Format(dateLayout),
+		}))
 	}
 
 	return sb.String()
