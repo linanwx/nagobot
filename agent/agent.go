@@ -13,9 +13,14 @@ import (
 	"time"
 
 	"github.com/linanwx/nagobot/logger"
+	"github.com/linanwx/nagobot/prompts"
 )
 
 const dateLayout = "2006-01-02 (Monday)"
+
+// calendarNightEndHour is the local hour until which the calendar ends with
+// the note about what "today" and "tomorrow" usually mean at night.
+const calendarNightEndHour = 4
 
 // Agent builds a system prompt for a thread run.
 type Agent struct {
@@ -364,20 +369,9 @@ func (a *Agent) readTemplate() string {
 	return strings.TrimLeft(body, "\n")
 }
 
-// dayStartHour is the local hour at which the calendar's Today moves on to the
-// new date. Before it, someone still awake calls the previous date "today".
-const dayStartHour = 4
-
-// formatCalendar renders the dates around Today. Before dayStartHour, Today is
-// the previous date and the current date is Tomorrow; the offsets count from
-// that Today.
 func formatCalendar(now time.Time) string {
 	if now.IsZero() {
 		now = time.Now()
-	}
-	today := now
-	if now.Hour() < dayStartHour {
-		today = now.AddDate(0, 0, -1)
 	}
 
 	location := now.Location().String()
@@ -391,7 +385,7 @@ func formatCalendar(now time.Time) string {
 	sb.WriteString(")\n")
 
 	for delta := -7; delta <= 7; delta++ {
-		day := today.AddDate(0, 0, delta)
+		day := now.AddDate(0, 0, delta)
 
 		label := ""
 		switch delta {
@@ -413,6 +407,16 @@ func formatCalendar(now time.Time) string {
 		if delta < 7 {
 			sb.WriteString("\n")
 		}
+	}
+
+	// Someone still awake before calendarNightEndHour usually means the
+	// previous date by "today".
+	if now.Hour() < calendarNightEndHour {
+		sb.WriteString("\n\n")
+		sb.WriteString(promptCalendarNight.Render(prompts.Vars{
+			"TODAY":    now.AddDate(0, 0, -1).Format(dateLayout),
+			"TOMORROW": now.Format(dateLayout),
+		}))
 	}
 
 	return sb.String()
