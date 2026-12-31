@@ -674,24 +674,19 @@ func TestReflectPulseLandsAt15m(t *testing.T) {
 	}
 }
 
-// The dream floor keeps a message sent at 01:50 from having its own context
-// rewritten fifteen minutes later. Above the floor the clock decides, not the
-// index — including at hbReflectMinPulse, which dream is allowed to take.
-// Losing that pulse no longer costs the reflect: see
-// TestReflectDisplacedByDreamRunsOnTheNextPulse.
-func TestDreamRespectsItsPulseFloor(t *testing.T) {
-	night := time.Date(2025, 1, 1, 3, 0, 0, 0, time.UTC)
-	state := func(idx int) pulseState {
-		return pulseState{SessionKey: "k", Index: idx, Now: night, Trigger: night,
-			LastActive: night.Add(-time.Duration(idx) * time.Hour), Loc: time.UTC}
+// A user who spoke within the last hour must not have the conversation's context
+// rewritten underneath them, whatever the pulse index says.
+func TestDreamWaitsForAnHourWithoutUserMessages(t *testing.T) {
+	now := time.Date(2025, 1, 1, 3, 0, 0, 0, time.UTC)
+	state := func(quiet time.Duration) pulseState {
+		return pulseState{SessionKey: "k", Index: 2, Now: now, Trigger: now,
+			LastActive: now.Add(-quiet), Loc: time.UTC}
 	}
-	for idx := 1; idx < hbDreamMinPulse; idx++ {
-		if selectHeartbeatTask(state(idx)) == hbTaskDream {
-			t.Errorf("pulse %d dreamed, want nothing below the floor (%d)", idx, hbDreamMinPulse)
-		}
+	if got := selectHeartbeatTask(state(hbDreamQuietMin - time.Second)); got == hbTaskDream {
+		t.Error("dreamed less than an hour after a user message")
 	}
-	if got := selectHeartbeatTask(state(hbDreamMinPulse)); got != hbTaskDream {
-		t.Errorf("pulse %d selected %q, want dream at the floor", hbDreamMinPulse, got)
+	if got := selectHeartbeatTask(state(hbDreamQuietMin)); got != hbTaskDream {
+		t.Errorf("selected %q after an hour of quiet, want dream", got)
 	}
 }
 

@@ -28,9 +28,13 @@ type firedRecord struct {
 // Now when the daemon was busy or down. No predicate uses it today — dream
 // deliberately tests Now, so that a catch-up after a nighttime outage cannot run
 // a memory-rewriting turn in broad daylight.
+//
+// Due is false when the scan falls between two pulses, i.e. the pulse at Index
+// was already evaluated. Dream may run then; reflect may not.
 type pulseState struct {
 	SessionKey string
 	Index      int
+	Due        bool
 	Now        time.Time
 	Trigger    time.Time
 	LastActive time.Time
@@ -39,14 +43,20 @@ type pulseState struct {
 	Loc        *time.Location
 }
 
-// firedWithin reports whether task ran in the d before Now, ACROSS quiet
-// periods — the right question for anything on a wall-clock cycle.
-func (p pulseState) firedWithin(task string, d time.Duration) bool {
+// firedToday reports whether task already ran on Now's calendar day in the
+// session's timezone, ACROSS quiet periods. The dream window lies inside one
+// calendar day, so for dream this means "already ran tonight".
+func (p pulseState) firedToday(task string) bool {
+	loc := p.Loc
+	if loc == nil {
+		loc = time.Local
+	}
+	y, m, d := p.Now.In(loc).Date()
 	for _, f := range p.Fired {
 		if f.Task != task || f.At.After(p.Now) {
 			continue
 		}
-		if p.Now.Sub(f.At) < d {
+		if fy, fm, fd := f.At.In(loc).Date(); fy == y && fm == m && fd == d {
 			return true
 		}
 	}
@@ -65,17 +75,16 @@ func (p pulseState) firedThisEpoch(task string) bool {
 	return false
 }
 
-// nightHour reports whether t falls in the 02:00–06:00 window of loc.
+// nightHour reports whether t falls in the 00:00–06:00 window of loc.
 func nightHour(t time.Time, loc *time.Location) bool {
 	if loc == nil {
 		loc = time.Local
 	}
-	h := t.In(loc).Hour()
-	return h >= 2 && h < 6
+	return t.In(loc).Hour() < 6
 }
 
 // heartbeatTask is one thing the heartbeat can decide to do when a pulse comes
-// due. Eligible must be pure: it is called on every due pulse for every session
+// due. Eligible must be pure: it is called on every scan for every quiet session
 // and may not touch IO.
 type heartbeatTask struct {
 	Name     string
@@ -83,7 +92,7 @@ type heartbeatTask struct {
 }
 
 // heartbeatTasks is the roster, and ITS ORDER IS THE PRIORITY. At most one task
-// runs per pulse: the first eligible one wins, and the others stay eligible for
+// runs per scan: the first eligible one wins, and the others stay eligible for
 // a later pulse. That is not an optimization — it is the mechanism by which a
 // reflect that loses its pulse to a dream comes back on the next one instead of
 // being lost for the whole quiet period.
@@ -95,24 +104,24 @@ var heartbeatTasks = []heartbeatTask{
 		// Dream is scheduled by the CLOCK, not by the pulse count. It rewrites
 		// memory summaries, the session summary and tracked work files, all of
 		// which invalidate the cached prompt prefix — so it belongs in the dead
-		// of night, when nothing is reading. Any pulse inside the window will do.
+		// of night, when nothing is reading. Any scan inside the window will do.
 		//
-		// The index floor is the one concession to the pulse count: without it a
-		// message at 01:50 followed by fifteen minutes of silence would dream at
-		// 02:05, busting the cache of a conversation the user may still be in.
-		// Pulse 2 is one hour of quiet.
+		// It does not wait for a pulse: the gaps between pulses grow past the
+		// length of the window, so a long quiet period could step over a whole
+		// night. The quiet requirement keeps a dream from rewriting the context
+		// of a conversation the user may still be in.
 		Name: hbTaskDream,
 		Eligible: func(p pulseState) bool {
-			if p.Index < hbDreamMinPulse {
+			if p.Now.Sub(p.LastActive) < hbDreamQuietMin {
 				return false
 			}
 			if !nightHour(p.Now, p.Loc) {
 				return false
 			}
 			// Cross-epoch on purpose: a 48h silence spans two nights and should
-			// dream on both, so this asks the wall clock rather than the quiet
+			// dream on both, so this asks the calendar rather than the quiet
 			// period.
-			return !p.firedWithin(hbTaskDream, hbDreamDedup)
+			return !p.firedToday(hbTaskDream)
 		},
 	},
 	{
@@ -122,15 +131,14 @@ var heartbeatTasks = []heartbeatTask{
 		//
 		// A FLOOR, not an equality. It used to be `== hbReflectPulse`, which
 		// meant a dream taking pulse 4 destroyed that quiet period's reflect
-		// outright — measured across this deployment's whole history at 52 of
-		// 391 reflect opportunities, 13.3%, with no catch-up of any kind because
-		// the pulse index only passes 4 once and resets when the user speaks.
+		// outright, with no catch-up of any kind because the pulse index only
+		// passes 4 once and resets when the user speaks.
 		// With a floor the displaced reflect simply runs at pulse 5. The
 		// once-per-epoch guard is what keeps the floor from re-firing it on
 		// every later pulse, so the volume of reflects is unchanged.
 		Name: hbTaskReflect,
 		Eligible: func(p pulseState) bool {
-			if p.Index < hbReflectMinPulse {
+			if !p.Due || p.Index < hbReflectMinPulse {
 				return false
 			}
 			return !p.firedThisEpoch(hbTaskReflect)
@@ -139,7 +147,7 @@ var heartbeatTasks = []heartbeatTask{
 }
 
 // selectHeartbeatTask returns the highest-priority eligible task, or "" when the
-// pulse has nothing to do — which is most pulses, and costs no LLM call.
+// scan has nothing to do — which is most scans, and costs no LLM call.
 func selectHeartbeatTask(p pulseState) string {
 	for _, t := range heartbeatTasks {
 		if t.Eligible(p) {

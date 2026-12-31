@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +24,7 @@ const (
 	hbPulseInterval  = 45 * time.Minute // Base gap between pulses (grows by hbPulseGrowth each cycle).
 	hbPulseGrowth    = 30 * time.Minute // Each subsequent interval grows by this amount.
 	hbActivityWindow = 48 * time.Hour   // Only pulse sessions active within this window.
-	hbDreamDedup     = 4 * time.Hour    // After a dream fires, suppress dreams for this session for this long.
+	hbDreamQuietMin  = time.Hour        // No dream while the user has spoken within this long.
 
 	// hbReflectMinPulse is the EARLIEST pulse that may run session-reflect. On
 	// the timeline above, pulse 1 lands 15m after the user's last message —
@@ -31,14 +32,8 @@ const (
 	// reflect still sees the full conversation and untrimmed tool results.
 	//
 	// A floor rather than an equality, so a pulse lost to a higher-priority task
-	// is retried on the next one. See heartbeatTasks for the measurement that
-	// forced the change.
+	// is retried on the next one. See heartbeatTasks.
 	hbReflectMinPulse = 1
-
-	// hbDreamMinPulse is the earliest pulse that may run a dream. Pulse 2 is one
-	// hour of quiet — enough that a message sent at 01:50 does not get its
-	// context rewritten underneath it at 02:05.
-	hbDreamMinPulse = 2
 )
 
 // hbSessionState holds persisted per-session heartbeat state.
@@ -60,6 +55,7 @@ type hbSessionState struct {
 //
 // What a due pulse actually DOES is heartbeatTasks — a priority-ordered table of
 // predicates, of which at most one runs per pulse. Most pulses run nothing.
+// Dream is also evaluated between pulses, on every scan.
 //
 // lastPulse is persisted to disk and only used to keep one pulse from being
 // evaluated twice. It does NOT determine the trigger schedule.
@@ -203,7 +199,7 @@ func (s *heartbeatScheduler) sessionLoc(key string) *time.Location {
 
 // pulseStateFor assembles what the task predicates get to see. Kept in one place
 // so the scan path and `heartbeat status` cannot disagree about what would fire.
-func (s *heartbeatScheduler) pulseStateFor(key string, p scheduledPulse, now, lastActive time.Time) pulseState {
+func (s *heartbeatScheduler) pulseStateFor(key string, p scheduledPulse, due bool, now, lastActive time.Time) pulseState {
 	s.mu.Lock()
 	var fired []firedRecord
 	if st := s.sessions[key]; st != nil {
@@ -214,6 +210,7 @@ func (s *heartbeatScheduler) pulseStateFor(key string, p scheduledPulse, now, la
 	return pulseState{
 		SessionKey: key,
 		Index:      p.Index,
+		Due:        due,
 		Now:        now,
 		Trigger:    p.At,
 		LastActive: lastActive,
@@ -327,10 +324,14 @@ func (s *heartbeatScheduler) maybeFirePulse(key string, now time.Time, lastActiv
 		return
 	}
 
-	// Only evaluate a pulse once. lastPulse is purely this dedup guard — it
-	// never determines when the next pulse is due, which is a pure function of
-	// lastActive.
-	if !pulse.At.After(lastPulse) {
+	// A pulse is due only once. lastPulse is purely this dedup guard — it never
+	// determines when the next pulse is due, which is a pure function of
+	// lastActive. Between pulses only a dream can still be eligible.
+	due := pulse.At.After(lastPulse)
+	state := s.pulseStateFor(key, pulse, due, now, lastActive)
+	task := selectHeartbeatTask(state)
+
+	if !due && task == "" {
 		nextTrigger := pulse.At.Add(nextInterval)
 		logger.Debug("heartbeat skip: already evaluated this pulse", "key", key,
 			"trigger", pulse.At.Format(time.RFC3339),
@@ -340,16 +341,13 @@ func (s *heartbeatScheduler) maybeFirePulse(key string, now time.Time, lastActiv
 		return
 	}
 
-	state := s.pulseStateFor(key, pulse, now, lastActive)
-	task := selectHeartbeatTask(state)
-
 	if task != "" {
 		nextPulse := pulse.At.Add(nextInterval).UTC().Format(time.RFC3339)
 		mdModified := ""
 		if hbMtime := hbFileMtime(hbPath); !hbMtime.IsZero() {
 			mdModified = hbMtime.UTC().Format(time.RFC3339)
 		}
-		// Read only on a dream pulse — at most once a night per session, so the
+		// Read only when a dream fires — at most once a night per session, so the
 		// file read never lands on an ordinary pulse (most of which do nothing).
 		summary := ""
 		if task == hbTaskDream {
@@ -390,7 +388,8 @@ type hbStatusEntry struct {
 	NextPulse  string `json:"next_pulse"`
 	Status     string `json:"status"`
 	// Roster is the next few pulses and the task each would run if it fired
-	// right then, e.g. "p4 04:12 reflect". Predicted with the same
+	// right then, e.g. "p4 04:12 reflect", plus any dream due between pulses,
+	// e.g. "-- 00:00 dream". Predicted with the same
 	// selectHeartbeatTask the scan path uses, so an empty roster is a real
 	// answer — this session has nothing scheduled — rather than a missing view.
 	Roster []string `json:"roster,omitempty"`
@@ -399,11 +398,28 @@ type hbStatusEntry struct {
 }
 
 // hbStatusRosterLen is how far ahead `heartbeat status` looks. Four pulses is
-// roughly the next 12 hours once the gaps have grown, which covers "will this
-// session dream tonight" — the question the roster exists to answer.
+// roughly the next 12 hours once the gaps have grown. Dreams are listed on top
+// of these, for the whole activity window.
 const hbStatusRosterLen = 4
 
-// rosterFor predicts the upcoming pulses and what each would do.
+// dreamMoments returns the moments after now at which a dream can first become
+// eligible: as soon as the user has been quiet long enough, and each local
+// midnight after that, up to the activity window.
+func dreamMoments(now, lastActive time.Time, loc *time.Location) []time.Time {
+	t := lastActive.Add(hbDreamQuietMin)
+	if t.Before(now) {
+		t = now
+	}
+	var out []time.Time
+	for t.Sub(lastActive) <= hbActivityWindow {
+		out = append(out, t)
+		y, m, d := t.In(loc).Date()
+		t = time.Date(y, m, d+1, 0, 0, 0, 0, loc)
+	}
+	return out
+}
+
+// rosterFor predicts the upcoming pulses and dreams, in time order.
 //
 // Predictions are threaded FORWARD: a task predicted for one pulse is added to
 // the fired set the next pulse is evaluated against, exactly as the scan path
@@ -412,24 +428,46 @@ const hbStatusRosterLen = 4
 // when it runs once and the rest go quiet.
 //
 // The prediction is still only a prediction: eligibility is evaluated at each
-// pulse's scheduled moment, so a dream shown for 03:15 fires only if the daemon
+// row's own moment, so a dream shown for 00:00 fires only if the daemon
 // is awake and the session still quiet then.
 func (s *heartbeatScheduler) rosterFor(key string, now, lastActive time.Time) []string {
 	sched := newPulseSchedule(lastActive)
+	type moment struct {
+		pulse scheduledPulse
+		at    time.Time
+		due   bool
+	}
+	var moments []moment
+	for _, p := range sched.upcoming(now, hbStatusRosterLen) {
+		moments = append(moments, moment{pulse: p, at: p.At, due: true})
+	}
+	for _, t := range dreamMoments(now, lastActive, s.sessionLoc(key)) {
+		p, _, _ := sched.latest(t)
+		moments = append(moments, moment{pulse: p, at: t})
+	}
+	// Stable, so a pulse goes before a dream moment that coincides with it.
+	sort.SliceStable(moments, func(i, j int) bool { return moments[i].at.Before(moments[j].at) })
+
 	var predicted []firedRecord
 	var out []string
-	for _, p := range sched.upcoming(now, hbStatusRosterLen) {
-		state := s.pulseStateFor(key, p, p.At, lastActive)
+	for _, m := range moments {
+		state := s.pulseStateFor(key, m.pulse, m.due, m.at, lastActive)
 		state.Fired = append(state.Fired, predicted...)
 
 		task := selectHeartbeatTask(state)
-		label := task
+		if task != "" {
+			predicted = append(predicted, firedRecord{Task: task, At: m.at, Pulse: m.pulse.Index, Epoch: lastActive})
+		} else if !m.due {
+			continue
+		}
+		name, label := "--", task
+		if m.due {
+			name = fmt.Sprintf("p%d", m.pulse.Index)
+		}
 		if task == "" {
 			label = "-"
-		} else {
-			predicted = append(predicted, firedRecord{Task: task, At: p.At, Pulse: p.Index, Epoch: lastActive})
 		}
-		out = append(out, fmt.Sprintf("p%d %s %s", p.Index, p.At.Local().Format("15:04"), label))
+		out = append(out, fmt.Sprintf("%s %s %s", name, m.at.Local().Format("15:04"), label))
 	}
 	return out
 }
