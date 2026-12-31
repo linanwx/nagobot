@@ -364,9 +364,20 @@ func (a *Agent) readTemplate() string {
 	return strings.TrimLeft(body, "\n")
 }
 
+// dayStartHour is the local hour at which the calendar's Today moves on to the
+// new date. Before it, someone still awake calls the previous date "today".
+const dayStartHour = 4
+
+// formatCalendar renders the dates around Today. Before dayStartHour, Today is
+// the previous date and the current date is Tomorrow; the offsets count from
+// that Today.
 func formatCalendar(now time.Time) string {
 	if now.IsZero() {
 		now = time.Now()
+	}
+	today := now
+	if now.Hour() < dayStartHour {
+		today = now.AddDate(0, 0, -1)
 	}
 
 	location := now.Location().String()
@@ -380,7 +391,7 @@ func formatCalendar(now time.Time) string {
 	sb.WriteString(")\n")
 
 	for delta := -7; delta <= 7; delta++ {
-		day := now.AddDate(0, 0, delta)
+		day := today.AddDate(0, 0, delta)
 
 		label := ""
 		switch delta {
