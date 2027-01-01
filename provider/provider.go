@@ -548,9 +548,10 @@ func resolveContentWithReasoningFallback(finalContent, reasoningText, providerNa
 	return finalContent
 }
 
-// ReadFileAsBase64 reads a file and returns its contents as a base64-encoded string.
+// ReadFileAsBase64 reads a media file for a request and returns it as a
+// base64-encoded string. A PNG is sent as its 256-color copy (compactPNG).
 func ReadFileAsBase64(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(compactPNG(path))
 	if err != nil {
 		return "", err
 	}

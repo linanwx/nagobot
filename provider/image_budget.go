@@ -45,7 +45,7 @@ func limitImageBytes(messages []Message, limit int) []Message {
 			if !strings.HasPrefix(marker.MimeType, "image/") {
 				continue
 			}
-			info, err := os.Stat(marker.FilePath)
+			info, err := os.Stat(compactPNG(marker.FilePath))
 			if err != nil {
 				continue // unreadable files are not sent
 			}

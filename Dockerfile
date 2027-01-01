@@ -12,6 +12,7 @@
 #     an edge case — the search agent reaches for playwright-cli whenever a
 #     page needs a real browser. See the browser section below for why these are
 #     baked in rather than installed at runtime.
+#   - pngquant: shrinks PNGs before they are sent to a model
 #   - ripgrep/zip/sqlite3: search, attachments, light storage
 #   - fonts-noto-cjk: without it headless chromium renders every CJK glyph as a
 #     box. Screenshots of Chinese pages are the common case here, so the font is
@@ -54,7 +55,7 @@ FROM python:3.12-slim-bookworm
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates tzdata curl git jq \
-    poppler-utils ripgrep zip unzip xz-utils sqlite3 \
+    poppler-utils pngquant ripgrep zip unzip xz-utils sqlite3 \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir \
