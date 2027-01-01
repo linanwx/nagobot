@@ -668,7 +668,12 @@ func (p *OpenRouterProvider) Chat(ctx context.Context, req *Request) (ChatResult
 	start := time.Now()
 	inputChars := inputChars(req.Messages)
 
-	messages, err := toOpenAIChatMessages(req.Messages, SupportsVision("openrouter", p.modelType), SupportsAudio("openrouter", p.modelType), SupportsPDF("openrouter", p.modelType))
+	vision := SupportsVision("openrouter", p.modelType)
+	input := req.Messages
+	if vision {
+		input = limitImageBytes(input, openRouterImageBytes)
+	}
+	messages, err := toOpenAIChatMessages(input, vision, SupportsAudio("openrouter", p.modelType), SupportsPDF("openrouter", p.modelType))
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert messages: %w", err)
 	}
