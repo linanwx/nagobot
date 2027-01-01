@@ -711,7 +711,7 @@ A Go goroutine (`heartbeatScheduler`) scans every 30s and fires heartbeat pulses
 
 A user message fixes that quiet period's entire pulse timeline, so the timeline is a value: `pulseSchedule` (`cmd/heartbeat_schedule.go`), a pure function of the anchor that can answer `at(i)`, `latest(now)` and `upcoming(n)`. It is deliberately **not persisted** — the anchor moves on every user message and invalidates the whole roster at once, so a stored copy would be a second source of truth that drifts silently, the same trap `Thread.lastUserActiveAt` already is.
 
-What runs on a due pulse is decided by `heartbeatTasks` (`cmd/heartbeat_tasks.go`), a slice whose **order is the priority**. Each entry is a name plus a pure `Eligible(pulseState) bool`; `pulseState` carries the pulse index, `Now`, the scheduled `Trigger`, elapsed quiet, the session's timezone, and `Fired` — what has already run. `selectHeartbeatTask` returns the **first** eligible task, and **at most one task runs per pulse**. Dream is the exception to "on a due pulse": it is evaluated on every 30s scan, so it runs as soon as its gate opens (`pulseState.Due` is false between pulses, and only `reflect` requires it).
+What runs on a due pulse is decided by `heartbeatTasks` (`cmd/heartbeat_tasks.go`), a slice whose **order is the priority**. Each entry is a name plus a pure `Eligible(pulseState) bool`; `pulseState` carries the pulse index, `Now`, the scheduled `Trigger`, elapsed quiet, the session's timezone, and `Fired` — what has already run. `selectHeartbeatTask` returns the **first** eligible task, and **at most one task runs per pulse**.
 
 That "at most one" is the mechanism, not an optimization: the loser stays eligible and is picked up by the next pulse.
 
@@ -724,7 +724,7 @@ That "at most one" is the mechanism, not an optimization: the loser stays eligib
 
 When a task is selected, the wake body itself names the skill to load: `use_skill("dream")` or `use_skill("session-reflect")` (`buildHeartbeatMessage`, texts in `prompts/templates/notices/heartbeat-*.md`). **The routing decision is made in Go**, and there is no routing skill in between.
 
-**Dream does not wait for a pulse** because the gaps between pulses grow past the length of the window, so a long quiet period could step over a whole night. `TestEveryQuietNightGetsExactlyOneDream` sweeps every minute-of-day start time.
+**The dream window is six hours so that a pulse lands in it.** The gaps between pulses grow with the silence, and a shorter window could be stepped over on the first night. `TestFirstQuietNightGetsExactlyOneDream` sweeps every minute-of-day start time.
 
 **`reflect` is a floor, not an equality, and that is the fix for a real defect.** It used to be `pulse_index == 4`, so whenever pulse 4 landed inside the dream window the dream took it and that quiet period's reflect was **destroyed** — no catch-up, because the index passes 4 exactly once and resets to 1 on the next user message. With a floor plus the once-per-epoch guard the displaced reflect simply runs at pulse 5; the *volume* of reflects is unchanged, only their timing. `TestEveryLongQuietPeriodGetsExactlyOneReflect` sweeps all 1440 minute-of-day start times and asserts the property.
 

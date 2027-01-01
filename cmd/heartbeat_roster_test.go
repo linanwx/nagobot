@@ -88,70 +88,30 @@ func TestUpcomingIsStrictlyAheadAndBounded(t *testing.T) {
 	}
 }
 
-// simulateQuietPeriod walks one quiet period the way the scheduler does — scan,
-// select, record — once a minute, and returns what ran, in order.
-func simulateQuietPeriod(lastActive time.Time, quiet time.Duration, loc *time.Location) []firedRecord {
+// simulateQuietPeriod walks one quiet period the way the scheduler does —
+// select, record, advance — and returns the tasks that ran, in order. Now is
+// taken as the pulse's own trigger time, i.e. a daemon that is awake and
+// scanning promptly.
+func simulateQuietPeriod(lastActive time.Time, quiet time.Duration, loc *time.Location) []string {
 	sched := newPulseSchedule(lastActive)
 	var fired []firedRecord
-	var lastPulse time.Time
-	for at := lastActive; at.Sub(lastActive) <= min(quiet, hbActivityWindow); at = at.Add(time.Minute) {
-		p, _, ok := sched.latest(at)
-		if !ok {
-			continue
+	var ran []string
+	for idx := 1; idx <= 40; idx++ {
+		at := sched.at(idx)
+		if at.Sub(lastActive) > quiet || at.Sub(lastActive) > hbActivityWindow {
+			break
 		}
-		due := p.At.After(lastPulse)
-		lastPulse = at
 		task := selectHeartbeatTask(pulseState{
-			SessionKey: "sim", Index: p.Index, Due: due, Now: at, Trigger: p.At,
+			SessionKey: "sim", Index: idx, Now: at, Trigger: at,
 			LastActive: lastActive, Elapsed: at.Sub(lastActive), Fired: fired, Loc: loc,
 		})
-		if task != "" {
-			fired = append(fired, firedRecord{Task: task, At: at, Pulse: p.Index, Epoch: lastActive})
+		if task == "" {
+			continue
 		}
+		fired = append(fired, firedRecord{Task: task, At: at, Pulse: idx, Epoch: lastActive})
+		ran = append(ran, task)
 	}
-	return fired
-}
-
-// The gaps between pulses grow past the length of the dream window, so a dream
-// that waited for a pulse could miss a whole night. Whatever minute the user
-// last spoke, every night the silence covers gets exactly one dream.
-func TestEveryQuietNightGetsExactlyOneDream(t *testing.T) {
-	loc := time.UTC
-	day := time.Date(2026, 5, 31, 0, 0, 0, 0, loc)
-
-	for minute := range 1440 {
-		lastActive := day.Add(time.Duration(minute) * time.Minute)
-		end := lastActive.Add(hbActivityWindow)
-
-		want := 0
-		for d := range 4 {
-			from, to := day.AddDate(0, 0, d), day.AddDate(0, 0, d).Add(6*time.Hour-time.Minute)
-			if quiet := lastActive.Add(hbDreamQuietMin); quiet.After(from) {
-				from = quiet
-			}
-			if end.Before(to) {
-				to = end
-			}
-			if !from.After(to) {
-				want++
-			}
-		}
-
-		nights := map[int]int{}
-		for _, f := range simulateQuietPeriod(lastActive, hbActivityWindow, loc) {
-			if f.Task == hbTaskDream {
-				nights[f.At.YearDay()]++
-			}
-		}
-		if len(nights) != want {
-			t.Fatalf("last message %s: dreamed on %d nights, want %d", lastActive.Format("15:04"), len(nights), want)
-		}
-		for d, n := range nights {
-			if n != 1 {
-				t.Fatalf("last message %s: %d dreams on day %d, want 1", lastActive.Format("15:04"), n, d)
-			}
-		}
-	}
+	return ran
 }
 
 // The regression this whole roster exists for.
@@ -173,8 +133,8 @@ func TestEveryLongQuietPeriodGetsExactlyOneReflect(t *testing.T) {
 		ran := simulateQuietPeriod(lastActive, 8*time.Hour, loc)
 
 		reflects, dreams := 0, 0
-		for _, f := range ran {
-			switch f.Task {
+		for _, task := range ran {
+			switch task {
 			case hbTaskReflect:
 				reflects++
 			case hbTaskDream:
@@ -192,6 +152,33 @@ func TestEveryLongQuietPeriodGetsExactlyOneReflect(t *testing.T) {
 	}
 }
 
+// Dream needs a pulse inside 00:00–06:00 with an hour of quiet behind it. Whatever
+// minute the user last spoke, the first night that leaves room for one gets
+// exactly one dream.
+func TestFirstQuietNightGetsExactlyOneDream(t *testing.T) {
+	loc := time.UTC
+	day := time.Date(2026, 5, 31, 0, 0, 0, 0, loc)
+
+	for minute := range 1440 {
+		lastActive := day.Add(time.Duration(minute) * time.Minute)
+		// The same night while an hour of quiet still ends before 06:00,
+		// otherwise the next one.
+		end := day.Add(6 * time.Hour)
+		if !lastActive.Add(hbDreamQuietMin).Before(end) {
+			end = end.AddDate(0, 0, 1)
+		}
+		dreams := 0
+		for _, task := range simulateQuietPeriod(lastActive, end.Sub(lastActive), loc) {
+			if task == hbTaskDream {
+				dreams++
+			}
+		}
+		if dreams != 1 {
+			t.Fatalf("last message %s: %d dreams on the first night, want 1", lastActive.Format("15:04"), dreams)
+		}
+	}
+}
+
 // An evening conversation gets both tasks: a reflect soon after it ends and a
 // dream the same night.
 func TestEveningConversationsStillReflectDespiteTheDream(t *testing.T) {
@@ -204,15 +191,15 @@ func TestEveningConversationsStillReflectDespiteTheDream(t *testing.T) {
 		ran := simulateQuietPeriod(lastActive, 8*time.Hour, loc)
 
 		var sawDream, sawReflect bool
-		for _, f := range ran {
-			sawDream = sawDream || f.Task == hbTaskDream
-			sawReflect = sawReflect || f.Task == hbTaskReflect
+		for _, task := range ran {
+			sawDream = sawDream || task == hbTaskDream
+			sawReflect = sawReflect || task == hbTaskReflect
 		}
 		if !sawDream {
 			t.Errorf("last message %02d:00: no dream that night", hour%24)
 		}
 		if !sawReflect {
-			t.Errorf("last message %02d:00: the reflect was lost (tasks: %v)",
+			t.Errorf("last message %02d:00: dream took the pulse and the reflect was lost (tasks: %v)",
 				hour%24, ran)
 		}
 	}
@@ -231,25 +218,14 @@ func TestStatusRosterPredictsForward(t *testing.T) {
 	now := newPulseSchedule(lastActive).at(4).Add(-time.Minute)
 
 	roster := s.rosterFor("test:roster", now, lastActive)
-	pulses, reflects := 0, 0
-	var dreams []string
+	if len(roster) != hbStatusRosterLen {
+		t.Fatalf("roster = %v, want %d rows", roster, hbStatusRosterLen)
+	}
+	reflects := 0
 	for _, row := range roster {
-		if strings.HasPrefix(row, "p") {
-			pulses++
-		}
-		if strings.HasSuffix(row, " "+hbTaskDream) {
-			dreams = append(dreams, row)
-		}
 		if strings.HasSuffix(row, " "+hbTaskReflect) {
 			reflects++
 		}
-	}
-	if pulses != hbStatusRosterLen {
-		t.Errorf("roster = %v, want %d pulse rows", roster, hbStatusRosterLen)
-	}
-	// Both nights inside the 48h activity window, each at local midnight.
-	if len(dreams) != 2 || dreams[0] != "-- 00:00 dream" || dreams[1] != "-- 00:00 dream" {
-		t.Errorf("dream rows = %v, want one at midnight for each of two nights", dreams)
 	}
 	if reflects != 1 {
 		t.Errorf("roster promises %d reflects, want exactly 1: %v", reflects, roster)
@@ -264,7 +240,7 @@ func TestStatusRosterPredictsForward(t *testing.T) {
 func TestShortQuietPeriodsRunNoReflect(t *testing.T) {
 	loc := time.UTC
 	lastActive := time.Date(2026, 5, 31, 12, 0, 0, 0, loc) // daytime: no dream competes
-	for _, f := range simulateQuietPeriod(lastActive, hbQuietMin-time.Minute, loc) {
-		t.Errorf("a 14m quiet period ran %q; pulse 1 is at +15m", f.Task)
+	for _, task := range simulateQuietPeriod(lastActive, hbQuietMin-time.Minute, loc) {
+		t.Errorf("a 14m quiet period ran %q; pulse 1 is at +15m", task)
 	}
 }

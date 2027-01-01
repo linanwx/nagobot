@@ -28,13 +28,9 @@ type firedRecord struct {
 // Now when the daemon was busy or down. No predicate uses it today — dream
 // deliberately tests Now, so that a catch-up after a nighttime outage cannot run
 // a memory-rewriting turn in broad daylight.
-//
-// Due is false when the scan falls between two pulses, i.e. the pulse at Index
-// was already evaluated. Dream may run then; reflect may not.
 type pulseState struct {
 	SessionKey string
 	Index      int
-	Due        bool
 	Now        time.Time
 	Trigger    time.Time
 	LastActive time.Time
@@ -84,7 +80,7 @@ func nightHour(t time.Time, loc *time.Location) bool {
 }
 
 // heartbeatTask is one thing the heartbeat can decide to do when a pulse comes
-// due. Eligible must be pure: it is called on every scan for every quiet session
+// due. Eligible must be pure: it is called on every due pulse for every session
 // and may not touch IO.
 type heartbeatTask struct {
 	Name     string
@@ -92,7 +88,7 @@ type heartbeatTask struct {
 }
 
 // heartbeatTasks is the roster, and ITS ORDER IS THE PRIORITY. At most one task
-// runs per scan: the first eligible one wins, and the others stay eligible for
+// runs per pulse: the first eligible one wins, and the others stay eligible for
 // a later pulse. That is not an optimization — it is the mechanism by which a
 // reflect that loses its pulse to a dream comes back on the next one instead of
 // being lost for the whole quiet period.
@@ -104,11 +100,9 @@ var heartbeatTasks = []heartbeatTask{
 		// Dream is scheduled by the CLOCK, not by the pulse count. It rewrites
 		// memory summaries, the session summary and tracked work files, all of
 		// which invalidate the cached prompt prefix — so it belongs in the dead
-		// of night, when nothing is reading. Any scan inside the window will do.
+		// of night, when nothing is reading. Any pulse inside the window will do.
 		//
-		// It does not wait for a pulse: the gaps between pulses grow past the
-		// length of the window, so a long quiet period could step over a whole
-		// night. The quiet requirement keeps a dream from rewriting the context
+		// The quiet requirement keeps a dream from rewriting the context
 		// of a conversation the user may still be in.
 		Name: hbTaskDream,
 		Eligible: func(p pulseState) bool {
@@ -138,7 +132,7 @@ var heartbeatTasks = []heartbeatTask{
 		// every later pulse, so the volume of reflects is unchanged.
 		Name: hbTaskReflect,
 		Eligible: func(p pulseState) bool {
-			if !p.Due || p.Index < hbReflectMinPulse {
+			if p.Index < hbReflectMinPulse {
 				return false
 			}
 			return !p.firedThisEpoch(hbTaskReflect)
@@ -147,7 +141,7 @@ var heartbeatTasks = []heartbeatTask{
 }
 
 // selectHeartbeatTask returns the highest-priority eligible task, or "" when the
-// scan has nothing to do — which is most scans, and costs no LLM call.
+// pulse has nothing to do — which is most pulses, and costs no LLM call.
 func selectHeartbeatTask(p pulseState) string {
 	for _, t := range heartbeatTasks {
 		if t.Eligible(p) {

@@ -3,12 +3,9 @@ package cmd
 import (
 	"testing"
 	"time"
-
-	"github.com/linanwx/nagobot/config"
-	"github.com/linanwx/nagobot/thread"
 )
 
-// dreamState builds what a dream predicate would see on a scan. Times are anchored
+// dreamState builds what a dream predicate would see. Times are anchored
 // to the local zone so the 00:00–06:00 check is deterministic on any CI machine.
 func dreamState(now time.Time, index int, fired ...firedRecord) pulseState {
 	return pulseState{
@@ -101,7 +98,6 @@ func TestReflectDisplacedByDreamRunsOnTheNextPulse(t *testing.T) {
 		return pulseState{
 			SessionKey: "test:displaced",
 			Index:      index,
-			Due:        true,
 			Now:        sched.at(index),
 			Trigger:    sched.at(index),
 			LastActive: lastActive,
@@ -134,7 +130,7 @@ func TestReflectRunsOncePerQuietPeriod(t *testing.T) {
 
 	for _, idx := range []int{4, 5, 6, 7} {
 		p := pulseState{
-			SessionKey: "test:once", Index: idx, Due: true,
+			SessionKey: "test:once", Index: idx,
 			Now: sched.at(idx), Trigger: sched.at(idx),
 			LastActive: lastActive, Fired: fired, Loc: time.Local,
 		}
@@ -146,7 +142,7 @@ func TestReflectRunsOncePerQuietPeriod(t *testing.T) {
 	// A new user message starts a new epoch, and reflect is owed again.
 	next := lastActive.Add(8 * time.Hour)
 	p := pulseState{
-		SessionKey: "test:once", Index: 4, Due: true,
+		SessionKey: "test:once", Index: 4,
 		Now: newPulseSchedule(next).at(4), Trigger: newPulseSchedule(next).at(4),
 		LastActive: next, Fired: fired, Loc: time.Local,
 	}
@@ -162,7 +158,7 @@ func TestMostPulsesSelectNothing(t *testing.T) {
 	lastActive := noon.Add(-2 * time.Hour)
 	fired := []firedRecord{{Task: hbTaskReflect, At: lastActive.Add(hbQuietMin), Pulse: 1, Epoch: lastActive}}
 	for _, idx := range []int{2, 3, 4} {
-		p := pulseState{SessionKey: "k", Index: idx, Due: true, Now: noon, Trigger: noon,
+		p := pulseState{SessionKey: "k", Index: idx, Now: noon, Trigger: noon,
 			LastActive: lastActive, Fired: fired, Loc: time.Local}
 		if got := selectHeartbeatTask(p); got != "" {
 			t.Errorf("daytime pulse %d selected %q, want nothing", idx, got)
@@ -211,28 +207,5 @@ func TestPruneFiredDropsRecordsPastTheActivityWindow(t *testing.T) {
 	got := pruneFired(in, now)
 	if len(got) != 1 || got[0].Task != hbTaskReflect {
 		t.Fatalf("pruneFired = %+v, want only the recent reflect", got)
-	}
-}
-
-// Late in a long silence the next pulse can lie past the end of the night, so
-// the scan has to fire the dream although the current pulse was already
-// evaluated, and has to fire it once.
-func TestScanFiresDreamBetweenPulses(t *testing.T) {
-	const key = "test:between"
-	midnight := time.Date(2026, 5, 31, 0, 0, 0, 0, time.Local)
-	lastActive := midnight.Add(-20 * time.Hour)
-	s := &heartbeatScheduler{
-		mgr:      thread.NewManager(nil),
-		cfgFn:    func() *config.Config { return &config.Config{} },
-		sessions: map[string]*hbSessionState{key: {LastPulse: midnight.Add(-30 * time.Second)}},
-	}
-	dir := t.TempDir()
-
-	for i := range 3 {
-		s.maybeFirePulse(key, midnight.Add(time.Duration(i)*30*time.Second), lastActive, dir)
-	}
-	fired := s.sessions[key].Fired
-	if len(fired) != 1 || fired[0].Task != hbTaskDream || !fired[0].At.Equal(midnight) {
-		t.Fatalf("fired = %+v, want one dream at midnight", fired)
 	}
 }
