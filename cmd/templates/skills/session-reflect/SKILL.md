@@ -69,6 +69,6 @@ Hard limits are 10,000 tokens for `USER.md` and 6,000 tokens for `file-track.md`
 python3 -c 'import sys; [print(n, len(l)) for n, l in enumerate(open(sys.argv[1], encoding="utf-8").read().split("\n"), 1) if len(l) > 200]' {{SESSIONDIR}}/USER.md
 ```
 
-If primary memory exceeds its limit, consolidate duplicates, shorten entries and demote lower-value detail. If the index exceeds its limit, shorten descriptions and merge overlapping topics while preserving coverage. Recount after each revision until both files fit. Never drop an index entry for a retained file to meet the budget.
+If primary memory exceeds its limit, consolidate duplicates, shorten entries and demote lower-value detail. If the index exceeds its limit, shorten descriptions and merge overlapping topics while preserving coverage. Recount after each revision until both files fit. If a file is far over, try to cut 5% each pass so it gradually reaches the target size. Never drop an index entry for a retained file to meet the budget.
 
 Verify saved contents, limits and references. If nothing useful changed and maintenance checks pass, leave files untouched. End silently with `dispatch({})` and no user-facing message.
