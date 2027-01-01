@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// dreamState builds the pulse a dream predicate would see. Times are anchored to
-// the local zone so the 02:00–06:00 check is deterministic on any CI machine.
+// dreamState builds what a dream predicate would see. Times are anchored
+// to the local zone so the 00:00–06:00 check is deterministic on any CI machine.
 func dreamState(now time.Time, index int, fired ...firedRecord) pulseState {
 	return pulseState{
 		SessionKey: "test:dream",
@@ -48,21 +48,31 @@ func TestDreamEligibility_Conditions(t *testing.T) {
 	if !eligible(t, hbTaskDream, dreamState(night, 9)) {
 		t.Error("a late pulse inside the night window should still dream")
 	}
+
+	for _, c := range []struct {
+		h, m, s int
+		want    bool
+	}{{23, 59, 59, false}, {0, 0, 0, true}, {5, 59, 59, true}, {6, 0, 0, false}} {
+		at := time.Date(2026, 5, 31, c.h, c.m, c.s, 0, time.Local)
+		if got := eligible(t, hbTaskDream, dreamState(at, 3)); got != c.want {
+			t.Errorf("dream eligible at %s = %v, want %v", at.Format("15:04:05"), got, c.want)
+		}
+	}
 }
 
-// The dedup is a wall-clock window, not a per-quiet-period flag, so a 48h
+// The dedup is per calendar night, not a per-quiet-period flag, so a 48h
 // silence dreams on both nights it spans.
-func TestDreamDedupIsWallClockNotPerEpoch(t *testing.T) {
-	night := time.Date(2026, 5, 31, 3, 0, 0, 0, time.Local)
+func TestDreamRunsOncePerNightNotPerEpoch(t *testing.T) {
+	night := time.Date(2026, 5, 31, 0, 0, 0, 0, time.Local)
 	ran := firedRecord{Task: hbTaskDream, At: night, Pulse: 3, Epoch: night.Add(-3 * time.Hour)}
 
-	if eligible(t, hbTaskDream, dreamState(night.Add(2*time.Hour), 4, ran)) {
-		t.Error("within the 4h dedup window must not dream again")
+	if eligible(t, hbTaskDream, dreamState(night.Add(6*time.Hour-time.Second), 4, ran)) {
+		t.Error("must not dream twice in one night, however far apart")
 	}
 
-	// Next night, same uninterrupted silence (so the same epoch), well past the
-	// window. A per-epoch guard would wrongly suppress this one.
-	nextNight := time.Date(2026, 6, 1, 4, 0, 0, 0, time.Local)
+	// Next night, same uninterrupted silence, so the same epoch. A per-epoch
+	// guard would wrongly suppress this one.
+	nextNight := time.Date(2026, 6, 1, 0, 0, 0, 0, time.Local)
 	p := dreamState(nextNight, 9, ran)
 	p.LastActive = ran.Epoch
 	if !eligible(t, hbTaskDream, p) {

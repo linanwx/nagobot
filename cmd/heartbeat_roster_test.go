@@ -117,14 +117,9 @@ func simulateQuietPeriod(lastActive time.Time, quiet time.Duration, loc *time.Lo
 // The regression this whole roster exists for.
 //
 // Reflect used to be `pulse_index == 4`, so whenever pulse 4 landed inside the
-// 02:00–06:00 dream window the dream took it and that quiet period's reflect was
-// destroyed — no retry, because the index passes 4 exactly once and resets when
-// the user speaks. Replayed over this deployment's entire history that was 52 of
-// 391 reflect opportunities, 13.3%.
-//
-// Pulse 4 is exactly +4h, so the collision is not an edge case: it happens for
-// every last-message time between 22:00 and 02:00, which is when conversations
-// most often end. This sweeps all 1440 possible minutes and asserts the property
+// dream window the dream took it and that quiet period's reflect was destroyed —
+// no retry, because the index passes 4 exactly once and resets when the user
+// speaks. This sweeps all 1440 possible minutes and asserts the property
 // the old code could not hold — a long enough silence always gets its reflect,
 // no matter what hour it starts at.
 func TestEveryLongQuietPeriodGetsExactlyOneReflect(t *testing.T) {
@@ -157,9 +152,35 @@ func TestEveryLongQuietPeriodGetsExactlyOneReflect(t *testing.T) {
 	}
 }
 
-// The collision the sweep above is really about, named explicitly so a failure
-// says which case broke: an evening conversation ending between 22:00 and 02:00
-// puts pulse 4 inside the dream window every time.
+// Dream needs pulse hbDreamMinPulse or a later one inside 00:00–06:00. Whatever
+// minute the user last spoke, the first night that leaves room for one gets
+// exactly one dream.
+func TestFirstQuietNightGetsExactlyOneDream(t *testing.T) {
+	loc := time.UTC
+	day := time.Date(2026, 5, 31, 0, 0, 0, 0, loc)
+
+	for minute := range 1440 {
+		lastActive := day.Add(time.Duration(minute) * time.Minute)
+		// The same night while the floor pulse still lands before 06:00,
+		// otherwise the next one.
+		end := day.Add(6 * time.Hour)
+		if !newPulseSchedule(lastActive).at(hbDreamMinPulse).Before(end) {
+			end = end.AddDate(0, 0, 1)
+		}
+		dreams := 0
+		for _, task := range simulateQuietPeriod(lastActive, end.Sub(lastActive), loc) {
+			if task == hbTaskDream {
+				dreams++
+			}
+		}
+		if dreams != 1 {
+			t.Fatalf("last message %s: %d dreams on the first night, want 1", lastActive.Format("15:04"), dreams)
+		}
+	}
+}
+
+// An evening conversation gets both tasks: a reflect soon after it ends and a
+// dream the same night.
 func TestEveningConversationsStillReflectDespiteTheDream(t *testing.T) {
 	loc := time.UTC
 	for hour := 22; hour < 26; hour++ {
@@ -175,8 +196,7 @@ func TestEveningConversationsStillReflectDespiteTheDream(t *testing.T) {
 			sawReflect = sawReflect || task == hbTaskReflect
 		}
 		if !sawDream {
-			t.Errorf("last message %02d:00: no dream, but pulse 4 lands at %02d:00",
-				hour%24, (hour+4)%24)
+			t.Errorf("last message %02d:00: no dream that night", hour%24)
 		}
 		if !sawReflect {
 			t.Errorf("last message %02d:00: dream took the pulse and the reflect was lost (tasks: %v)",

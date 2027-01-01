@@ -39,14 +39,20 @@ type pulseState struct {
 	Loc        *time.Location
 }
 
-// firedWithin reports whether task ran in the d before Now, ACROSS quiet
-// periods — the right question for anything on a wall-clock cycle.
-func (p pulseState) firedWithin(task string, d time.Duration) bool {
+// firedToday reports whether task already ran on Now's calendar day in the
+// session's timezone, ACROSS quiet periods. The dream window lies inside one
+// calendar day, so for dream this means "already ran tonight".
+func (p pulseState) firedToday(task string) bool {
+	loc := p.Loc
+	if loc == nil {
+		loc = time.Local
+	}
+	y, m, d := p.Now.In(loc).Date()
 	for _, f := range p.Fired {
 		if f.Task != task || f.At.After(p.Now) {
 			continue
 		}
-		if p.Now.Sub(f.At) < d {
+		if fy, fm, fd := f.At.In(loc).Date(); fy == y && fm == m && fd == d {
 			return true
 		}
 	}
@@ -65,13 +71,12 @@ func (p pulseState) firedThisEpoch(task string) bool {
 	return false
 }
 
-// nightHour reports whether t falls in the 02:00–06:00 window of loc.
+// nightHour reports whether t falls in the 00:00–06:00 window of loc.
 func nightHour(t time.Time, loc *time.Location) bool {
 	if loc == nil {
 		loc = time.Local
 	}
-	h := t.In(loc).Hour()
-	return h >= 2 && h < 6
+	return t.In(loc).Hour() < 6
 }
 
 // heartbeatTask is one thing the heartbeat can decide to do when a pulse comes
@@ -110,9 +115,9 @@ var heartbeatTasks = []heartbeatTask{
 				return false
 			}
 			// Cross-epoch on purpose: a 48h silence spans two nights and should
-			// dream on both, so this asks the wall clock rather than the quiet
+			// dream on both, so this asks the calendar rather than the quiet
 			// period.
-			return !p.firedWithin(hbTaskDream, hbDreamDedup)
+			return !p.firedToday(hbTaskDream)
 		},
 	},
 	{
@@ -122,9 +127,8 @@ var heartbeatTasks = []heartbeatTask{
 		//
 		// A FLOOR, not an equality. It used to be `== hbReflectPulse`, which
 		// meant a dream taking pulse 4 destroyed that quiet period's reflect
-		// outright — measured across this deployment's whole history at 52 of
-		// 391 reflect opportunities, 13.3%, with no catch-up of any kind because
-		// the pulse index only passes 4 once and resets when the user speaks.
+		// outright, with no catch-up of any kind because the pulse index only
+		// passes 4 once and resets when the user speaks.
 		// With a floor the displaced reflect simply runs at pulse 5. The
 		// once-per-epoch guard is what keeps the floor from re-firing it on
 		// every later pulse, so the volume of reflects is unchanged.

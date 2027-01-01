@@ -23,7 +23,6 @@ const (
 	hbPulseInterval  = 45 * time.Minute // Base gap between pulses (grows by hbPulseGrowth each cycle).
 	hbPulseGrowth    = 30 * time.Minute // Each subsequent interval grows by this amount.
 	hbActivityWindow = 48 * time.Hour   // Only pulse sessions active within this window.
-	hbDreamDedup     = 4 * time.Hour    // After a dream fires, suppress dreams for this session for this long.
 
 	// hbReflectMinPulse is the EARLIEST pulse that may run session-reflect. On
 	// the timeline above, pulse 1 lands 15m after the user's last message —
@@ -31,8 +30,7 @@ const (
 	// reflect still sees the full conversation and untrimmed tool results.
 	//
 	// A floor rather than an equality, so a pulse lost to a higher-priority task
-	// is retried on the next one. See heartbeatTasks for the measurement that
-	// forced the change.
+	// is retried on the next one. See heartbeatTasks.
 	hbReflectMinPulse = 1
 
 	// hbDreamMinPulse is the earliest pulse that may run a dream. Pulse 2 is one
