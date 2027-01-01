@@ -152,7 +152,7 @@ func TestEveryLongQuietPeriodGetsExactlyOneReflect(t *testing.T) {
 	}
 }
 
-// Dream needs a pulse inside 00:00–06:00 with an hour of quiet behind it. Whatever
+// Dream needs pulse hbDreamMinPulse or a later one inside 00:00–06:00. Whatever
 // minute the user last spoke, the first night that leaves room for one gets
 // exactly one dream.
 func TestFirstQuietNightGetsExactlyOneDream(t *testing.T) {
@@ -161,10 +161,10 @@ func TestFirstQuietNightGetsExactlyOneDream(t *testing.T) {
 
 	for minute := range 1440 {
 		lastActive := day.Add(time.Duration(minute) * time.Minute)
-		// The same night while an hour of quiet still ends before 06:00,
+		// The same night while the floor pulse still lands before 06:00,
 		// otherwise the next one.
 		end := day.Add(6 * time.Hour)
-		if !lastActive.Add(hbDreamQuietMin).Before(end) {
+		if !newPulseSchedule(lastActive).at(hbDreamMinPulse).Before(end) {
 			end = end.AddDate(0, 0, 1)
 		}
 		dreams := 0

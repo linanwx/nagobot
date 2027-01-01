@@ -34,13 +34,17 @@ func TestDreamEligibility_Conditions(t *testing.T) {
 	night := time.Date(2026, 5, 31, 3, 0, 0, 0, time.Local) // 03:00 local
 	noon := time.Date(2026, 5, 31, 12, 0, 0, 0, time.Local) // 12:00 local
 
+	if eligible(t, hbTaskDream, dreamState(night, 1)) {
+		t.Error("pulse 1 must not dream — 15 minutes of quiet is not a night's rest")
+	}
 	if eligible(t, hbTaskDream, dreamState(noon, 3)) {
 		t.Error("daytime (12:00) must not dream at any pulse index")
 	}
-	if !eligible(t, hbTaskDream, dreamState(night, 2)) {
-		t.Fatal("03:00 with no prior dream should dream")
+	if !eligible(t, hbTaskDream, dreamState(night, hbDreamMinPulse)) {
+		t.Fatalf("pulse %d at 03:00 with no prior dream should dream", hbDreamMinPulse)
 	}
-	// The window is what schedules a dream, not the pulse count.
+	// The window is what schedules a dream, not the pulse count: once the floor
+	// is cleared, every later pulse inside the window is equally good.
 	if !eligible(t, hbTaskDream, dreamState(night, 9)) {
 		t.Error("a late pulse inside the night window should still dream")
 	}

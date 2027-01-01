@@ -102,11 +102,13 @@ var heartbeatTasks = []heartbeatTask{
 		// which invalidate the cached prompt prefix — so it belongs in the dead
 		// of night, when nothing is reading. Any pulse inside the window will do.
 		//
-		// The quiet requirement keeps a dream from rewriting the context
-		// of a conversation the user may still be in.
+		// The index floor is the one concession to the pulse count: without it a
+		// message at 01:50 followed by fifteen minutes of silence would dream at
+		// 02:05, busting the cache of a conversation the user may still be in.
+		// Pulse 2 is one hour of quiet.
 		Name: hbTaskDream,
 		Eligible: func(p pulseState) bool {
-			if p.Now.Sub(p.LastActive) < hbDreamQuietMin {
+			if p.Index < hbDreamMinPulse {
 				return false
 			}
 			if !nightHour(p.Now, p.Loc) {

@@ -717,7 +717,7 @@ That "at most one" is the mechanism, not an optimization: the loser stays eligib
 
 | task | scheduled by | gate |
 |---|---|---|
-| `dream` | the **clock** | session-local 00:00–06:00, no real user message in the last hour (`hbDreamQuietMin`), and no dream yet that calendar day (`firedToday`, **cross-epoch** — a 48h silence spans two nights and dreams on both) |
+| `dream` | the **clock** | `Index >= hbDreamMinPulse` (2), session-local 00:00–06:00, and no dream yet that calendar day (`firedToday`, **cross-epoch** — a 48h silence spans two nights and dreams on both) |
 | `reflect` | the **pulse count** | `Index >= hbReflectMinPulse` (1), and not already run this quiet period (`firedThisEpoch`) |
 
 **Most pulses select nothing**, cost zero LLM calls, and log at Debug. Only a fired task logs at Info (`heartbeat task fired`, with the task name) — the old `heartbeat pulse fired` line printed on every pulse whether or not a thread was woken, which made the log read as ~20x more activity than there was.
@@ -839,7 +839,7 @@ A `memory/YYYY-MM-DD.md` with no `summary:` frontmatter is **invisible**: `build
 Now the session that owns the conversation pays its own debt, as step 8 of `dream`. Consequences:
 
 - **The 30-day cutoff is gone**, which is what lets the March backlog finally drain. It only ever existed to bound the cron's global sweep; with `--session {{SESSIONKEY}}` the scan is one directory. The `maxMemoryFiles = 3` cap and the skip-today rule stay — the cap bounds one dream turn's cost and a backlog drains over consecutive nights; today's file is skipped because a later compression may still append to it.
-- **Coupling to the dream schedule is deliberate and has a real edge**: a session that never dreams (heartbeat needs session-local night 00:00–06:00 with no user message in the last hour) never summarizes its memory files either. That is the intended trade — the old cron ran nightly whether or not anything needed doing, and the sessions that don't dream are the inactive ones whose files nobody will look up.
+- **Coupling to the dream schedule is deliberate and has a real edge**: a session that never dreams (heartbeat needs session-local night 00:00–06:00, `pulse_index >= 2`, no dream yet that night) never summarizes its memory files either. That is the intended trade — the old cron ran nightly whether or not anything needed doing, and the sessions that don't dream are the inactive ones whose files nobody will look up.
 - `list-memory-files` keeps its unscoped global mode for ops inspection; nothing calls it automatically any more.
 
 ### The dream corrects tracked work files, not just the catalog
