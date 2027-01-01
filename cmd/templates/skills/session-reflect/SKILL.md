@@ -13,7 +13,7 @@ Keep all managed files directly under `{{SESSIONDIR}}/`. Use descriptive kebab-c
 - `USER.md` — primary long-term memory. Keep durable facts, preferences, instructions and lessons that often affect decisions. Weigh frequency, importance, stability and token cost together. A rare but consequential constraint can outweigh a frequent convenience.
 - `file-track.md` — index of deep memory. Give every topic and procedure exactly one entry. Include its filename, what it covers and when to consult it. Keep the details in the file it names.
 - `<topic>.md` — knowledge and context. Choose the name by subject. Group related facts, decisions, evidence, exceptions and tentative observations. Keep enough context to tell when each applies.
-- `how-<topic>.md` — reusable procedure. Choose the name by task. Document the method so another agent can reproduce the result and recognize failure.
+- `how-to-<topic>.md` — reusable procedure. Choose the name by task. Document the method so another agent can reproduce the result and recognize failure.
 
 ## 1. Review the evidence
 
@@ -49,7 +49,7 @@ For a procedure, cover the following in the order another agent will need them.
 Example index entries
 
 - `city-housing.md` — Search area, commute constraints and outstanding questions. Consult before shortlisting properties.
-- `how-check-walking-distance.md` — Route inputs, entrance selection and route checks. Consult when comparing a listing with a transit stop.
+- `how-to-check-walking-distance.md` — Route inputs, entrance selection and route checks. Consult when comparing a listing with a transit stop.
 
 ## 4. Maintain the collection
 
@@ -57,13 +57,17 @@ Update existing entries in place. Resolve conflicts using scope, direct correcti
 
 Promote proven, high-value findings and move specialized detail out of primary memory. Merge overlapping files, split unrelated subjects and rename misleading files. Preserve useful evidence and update every affected index entry and cross-reference in the same pass.
 
-Write and verify replacement files before removing superseded copies. Check that each indexed file exists, every deep-memory file is indexed once and no stale filename remains. Leave unrelated session files alone.
+Write and verify replacement files before removing superseded copies. Check that each indexed file exists, every deep-memory file is indexed once and no stale filename remains. Leave unrelated session files alone. Leave `## Open commitments` in `USER.md` to the dream skill.
 
 ## 5. Enforce hard limits and finish
 
 Keep each entry in `USER.md` on one line of at most 200 characters. After a substantive update, append a timestamp and short keywords for changes and retirements under `## Reflection Log` at the bottom. When the log exceeds 20 entries, merge or remove the oldest 10. Include the log in the file budget.
 
-Hard limits are 10,000 tokens for `USER.md` and 6,000 tokens for `file-track.md`. Measure each complete file with `{{WORKSPACE}}/bin/nagobot count-tokens <file>`. Check primary-memory lines with `awk 'length($0) > 200 {print NR, length($0)}' USER.md` from the session root.
+Hard limits are 10,000 tokens for `USER.md` and 6,000 tokens for `file-track.md`. Measure each complete file with `{{WORKSPACE}}/bin/nagobot count-tokens <file>`. Check primary-memory lines with:
+
+```
+python3 -c 'import sys; [print(n, len(l)) for n, l in enumerate(open(sys.argv[1], encoding="utf-8").read().split("\n"), 1) if len(l) > 200]' {{SESSIONDIR}}/USER.md
+```
 
 If primary memory exceeds its limit, consolidate duplicates, shorten entries and demote lower-value detail. If the index exceeds its limit, shorten descriptions and merge overlapping topics while preserving coverage. Recount after each revision until both files fit. Never drop an index entry for a retained file to meet the budget.
 
