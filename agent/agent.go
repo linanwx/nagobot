@@ -107,7 +107,7 @@ func (a *Agent) BuildParts() Prompt {
 	// ── Stages 1–3: identity, core sections, GLOBAL.md ──
 	// IdentityBlock reads the template, which populates a.meta for the rest.
 	static := a.rawIdentityBlock()
-	if core := a.rawCoreBlock(); core != "" {
+	if core := a.rawCoreBlock((*SectionRegistry).Assemble); core != "" {
 		static = strings.TrimSpace(static) + "\n\n" + core
 	}
 	if a.workspace != "" {
@@ -195,7 +195,7 @@ func (a *Agent) rawIdentityBlock() string {
 	return header + "\n\n" + strings.TrimSpace(body)
 }
 
-func (a *Agent) rawCoreBlock() string {
+func (a *Agent) rawCoreBlock(assemble func(*SectionRegistry) string) string {
 	if a.sections == nil {
 		return ""
 	}
@@ -204,7 +204,7 @@ func (a *Agent) rawCoreBlock() string {
 		return ""
 	}
 	coreHeader := "---\ntype: core_mechanism\nfile_path: internal\nprompt: " + promptHeaderCoreMechanism.Text() + "\n---"
-	return coreHeader + "\n\n" + a.sections.Assemble()
+	return coreHeader + "\n\n" + assemble(a.sections)
 }
 
 func (a *Agent) rawCurrentContextBlock(now time.Time) string {
@@ -228,10 +228,25 @@ func (a *Agent) IdentityBlock() string {
 	return a.resolvePlaceholders(block, a.now(), a.sectionVarsConsumed())
 }
 
-// CoreBlock is the core sections: how nagobot works, for every agent.
+// sectionSkills is the core section that carries the skill list.
+const sectionSkills = "skills"
+
+// CoreBlock is the core sections, how nagobot works for every agent, without
+// the skill list, which SkillsBlock renders.
 func (a *Agent) CoreBlock() string {
 	a.readTemplate()
-	return a.resolvePlaceholders(a.rawCoreBlock(), a.now(), a.sectionVarsConsumed())
+	block := a.rawCoreBlock(func(r *SectionRegistry) string { return r.AssembleWithout(sectionSkills) })
+	return a.resolvePlaceholders(block, a.now(), a.sectionVarsConsumed())
+}
+
+// SkillsBlock is the skills section: when to load a skill, and the list.
+func (a *Agent) SkillsBlock() string {
+	if a.sections == nil {
+		return ""
+	}
+	a.readTemplate()
+	a.sections.Reload()
+	return a.resolvePlaceholders(a.sections.AssembleOnly(sectionSkills), a.now(), a.sectionVarsConsumed())
 }
 
 // CurrentContextBlock is today's date and the calendar around it.

@@ -226,6 +226,32 @@ func (r *SectionRegistry) Assemble() string {
 		r.mu.RUnlock()
 		return cached
 	}
+	r.mu.RUnlock()
+
+	result := r.assemble(func(string) bool { return true })
+
+	r.mu.Lock()
+	r.assembleCache = result
+	r.assembleDirty = false
+	r.mu.Unlock()
+
+	return result
+}
+
+// AssembleOnly renders one root section and its children, or "" if the
+// directory has no such root.
+func (r *SectionRegistry) AssembleOnly(name string) string {
+	return r.assemble(func(root string) bool { return root == name })
+}
+
+// AssembleWithout renders every root section except the named one.
+func (r *SectionRegistry) AssembleWithout(name string) string {
+	return r.assemble(func(root string) bool { return root != name })
+}
+
+// assemble renders the root sections keep accepts, children included.
+func (r *SectionRegistry) assemble(keep func(root string) bool) string {
+	r.mu.RLock()
 	sections := make([]*Section, 0, len(r.sections))
 	for _, s := range r.sections {
 		sections = append(sections, s)
@@ -259,20 +285,16 @@ func (r *SectionRegistry) Assemble() string {
 	}
 
 	var sb strings.Builder
-	for i, root := range roots {
-		if i > 0 {
+	for _, root := range roots {
+		if !keep(root.Name) {
+			continue
+		}
+		if sb.Len() > 0 {
 			sb.WriteString("\n\n")
 		}
 		renderSection(&sb, root, children, 1)
 	}
-	result := strings.TrimSpace(sb.String())
-
-	r.mu.Lock()
-	r.assembleCache = result
-	r.assembleDirty = false
-	r.mu.Unlock()
-
-	return result
+	return strings.TrimSpace(sb.String())
 }
 
 // renderSection writes a section and its children recursively.

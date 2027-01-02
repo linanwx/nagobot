@@ -12,6 +12,7 @@ import (
 	"github.com/linanwx/nagobot/ctxfiles"
 	"github.com/linanwx/nagobot/provider"
 	"github.com/linanwx/nagobot/session"
+	"github.com/linanwx/nagobot/skills"
 	"github.com/linanwx/nagobot/thread/msg"
 	"github.com/linanwx/nagobot/tools"
 )
@@ -226,5 +227,49 @@ func TestExternalPromptListsRealFilesInsteadOfInlining(t *testing.T) {
 		if strings.Count(list, want) != 1 {
 			t.Errorf("reading list should name %s once:\n%s", want, list)
 		}
+	}
+}
+
+// The skills section is a bound file of its own: the guide no longer carries
+// it, and an external agent's inlined instructions carry it once.
+func TestSkillsAreBoundSeparatelyFromTheGuide(t *testing.T) {
+	ws, newThread := contextFixture(t)
+	dir := filepath.Join(ws, "system", "sections")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "dispatch.md"), []byte("---\nname: dispatch\npriority: 220\n---\n# Dispatch\n\nHow to dispatch.\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "skills.md"), []byte("---\nname: skills\npriority: 500\n---\n# Skills\n\nCheck for a skill.\n\n{{SKILLS}}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "session-files.md"), []byte("---\nname: session-files\npriority: 600\n---\n# Session files\n\nWhat is where.\n"), 0o644)
+
+	th := newThread("friend", "discord:alice")
+	th.mgr.cfg.Sections = agent.NewSectionRegistry(dir)
+	th.mgr.cfg.Skills = skills.NewRegistry()
+	th.mgr.cfg.SkillsDir = filepath.Join(ws, "skills")
+	os.MkdirAll(filepath.Join(ws, "skills", "make-tea"), 0o755)
+	os.WriteFile(filepath.Join(ws, "skills", "make-tea", "SKILL.md"), []byte("---\nname: make-tea\ndescription: Brews tea.\n---\nBoil water.\n"), 0o644)
+
+	set := th.contextFileSet(nil)
+	content := func(path string) string {
+		f, ok := set.Lookup(path)
+		if !ok {
+			t.Fatalf("%s is not bound", path)
+		}
+		c, _ := ctxfiles.Content(f)
+		return c
+	}
+	guide, list := content(vfGuide), content(vfSkills)
+	if strings.Contains(guide, "# Skills") || strings.Contains(guide, "make-tea") {
+		t.Errorf("the guide still carries the skills section:\n%s", guide)
+	}
+	if !strings.Contains(guide, "How to dispatch.\n\n# Session files") {
+		t.Errorf("the guide lost a section or its spacing:\n%s", guide)
+	}
+	if !strings.HasPrefix(list, "# Skills\n\nCheck for a skill.") || !strings.Contains(list, "make-tea") || strings.Contains(list, "How to dispatch.") {
+		t.Errorf("nagobot://skills:\n%s", list)
+	}
+	if got := strings.Count(th.externalInstructions(), "# Skills"); got != 1 {
+		t.Errorf("an external agent's instructions carry the skills section %d times, want 1", got)
+	}
+	if got := th.buildSystemPromptParts().Static; !strings.Contains(got, "How to dispatch.\n\n# Skills") {
+		t.Errorf("the injected layout changed:\n%s", got)
 	}
 }
