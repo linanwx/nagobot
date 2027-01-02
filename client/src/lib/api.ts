@@ -107,6 +107,15 @@ export type SystemPromptFile = {
   path: string;
   content: string;
   tokens: number;
+  // The size a skill asks the file to stay under; absent when none does.
+  token_limit?: number;
+};
+
+export type SystemPromptSection = {
+  title: string;
+  block_type: string;
+  text: string;
+  tokens: number;
 };
 
 export type SystemPromptInfo = {
@@ -117,6 +126,8 @@ export type SystemPromptInfo = {
   tokens: number;
   // Empty when the agent gets everything in the prompt itself.
   files: SystemPromptFile[];
+  // The prompt split at its block boundaries; empty when there are files.
+  sections: SystemPromptSection[];
 };
 
 export async function fetchSystemPrompt(key: string): Promise<SystemPromptInfo> {
@@ -131,6 +142,7 @@ export async function fetchSystemPrompt(key: string): Promise<SystemPromptInfo> 
     available: data?.available === true,
     tokens: typeof data?.tokens === "number" ? data.tokens : 0,
     files: Array.isArray(data?.files) ? (data.files as SystemPromptFile[]) : [],
+    sections: Array.isArray(data?.sections) ? (data.sections as SystemPromptSection[]) : [],
   };
 }
 
