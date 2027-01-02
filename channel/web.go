@@ -1495,12 +1495,17 @@ type systemPromptResponse struct {
 	// Files are the bound files the agent reads its context from, in the order
 	// a wake lists them. Empty when the prompt carries everything.
 	Files []systemPromptFile `json:"files,omitempty"`
+	// Sections is the prompt split at its block boundaries, set only when there
+	// are no Files.
+	Sections []systemPromptSection `json:"sections,omitempty"`
 }
 
 type systemPromptFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	Tokens  int    `json:"tokens"`
+	// TokenLimit is the size a skill asks the file to stay under; 0 = none.
+	TokenLimit int `json:"token_limit,omitempty"`
 }
 
 func (w *WebChannel) handleSystemPrompt(rw http.ResponseWriter, key string) {
@@ -1514,10 +1519,14 @@ func (w *WebChannel) handleSystemPrompt(rw http.ResponseWriter, key string) {
 		}
 		for _, f := range view.Files {
 			resp.Files = append(resp.Files, systemPromptFile{
-				Path:    f.Path,
-				Content: f.Content,
-				Tokens:  thread.EstimateTextTokens(f.Content),
+				Path:       f.Path,
+				Content:    f.Content,
+				Tokens:     thread.EstimateTextTokens(f.Content),
+				TokenLimit: promptFileTokenLimit(f.Path),
 			})
+		}
+		if resp.Prompt != "" && len(resp.Files) == 0 {
+			resp.Sections = splitPromptSections(resp.Prompt)
 		}
 	}
 	rw.Header().Set("Content-Type", "application/json")

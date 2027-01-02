@@ -22,7 +22,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { fetchSystemPrompt, type SystemPromptInfo } from "@/lib/api";
-import { splitPromptSections } from "@/lib/prompt-sections";
 
 // System prompt inspector: the prompt the model is sent, then one row per bound
 // ("hook") file it reads its context from. An agent on the injected layout has
@@ -45,23 +44,26 @@ function fmtTok(n: number): string {
   return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
 }
 
-type Row = { title: string; detail: string; text: string };
+type Row = { title: string; detail: string; text: string; tokens: number; limit?: number };
 
 function promptRows(info: SystemPromptInfo, promptTitle: string): Row[] {
   if (info.files.length === 0) {
-    return splitPromptSections(info.prompt).map((s) => ({
+    return info.sections.map((s) => ({
       title: s.title,
-      detail: s.blockType,
+      detail: s.block_type,
       text: s.text,
+      tokens: s.tokens,
     }));
   }
   return [
-    { title: promptTitle, detail: "", text: info.prompt },
+    { title: promptTitle, detail: "", text: info.prompt, tokens: info.tokens },
     ...info.files.map((f) => ({
       // nagobot://agent stays whole; a real path is named by its file.
       title: f.path.includes("://") ? f.path : (f.path.split(/[\\/]/).pop() ?? f.path),
       detail: f.path,
       text: f.content,
+      tokens: f.tokens,
+      limit: f.token_limit,
     })),
   ];
 }
@@ -160,8 +162,7 @@ export function SystemPromptDialog({
           <DialogTitle>{t("chat.systemPrompt")}</DialogTitle>
           <DialogDescription className="pe-6 font-mono text-xs">
             {sessionKey}
-            {hasPrompt &&
-              ` · ${info.prompt.length} chars · ~${fmtTok(info.tokens)} tok`}
+            {hasPrompt && ` · ~${fmtTok(info.tokens)} tok`}
             {hasPrompt &&
               info.files.length > 0 &&
               ` · ${t("chat.systemPromptFiles", { count: info.files.length })} ~${fmtTok(
@@ -236,7 +237,8 @@ export function SystemPromptDialog({
                     </span>
                   )}
                   <span className="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
-                    {fmtTok(sec.text.length)}
+                    {fmtTok(sec.tokens)}
+                    {sec.limit ? ` / ${fmtTok(sec.limit)}` : ""} tok
                   </span>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
