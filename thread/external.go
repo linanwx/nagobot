@@ -937,7 +937,7 @@ func (t *Thread) externalSkillDirs() string {
 
 // externalInstructions is what nagobot would give this agent natively, sent
 // once in the first prompt of a new agent session: the virtual context files
-// (template, core sections, calendar, sessions, memory index) as text. Real
+// (template, core sections, skills, calendar, sessions, memory index) as text. Real
 // files are not inlined; externalReadingList names them for the agent to read.
 // It names nagobot tools the external agent does not have; the preamble tells
 // it to use its own equivalents.

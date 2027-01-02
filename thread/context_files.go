@@ -26,6 +26,7 @@ var (
 const (
 	vfAgent       = ctxfiles.Scheme + "agent"
 	vfGuide       = ctxfiles.Scheme + "guide"
+	vfSkills      = ctxfiles.Scheme + "skills"
 	vfSession     = ctxfiles.Scheme + "session"
 	vfCalendar    = ctxfiles.Scheme + "calendar"
 	vfSessions    = ctxfiles.Scheme + "sessions"
@@ -96,6 +97,7 @@ func (t *Thread) boundContextFiles() []ctxfiles.File {
 	files := []ctxfiles.File{
 		{Path: vfAgent, Gen: a.IdentityBlock},
 		{Path: vfGuide, Gen: func() string { return joinBlocks(a.CoreBlock(), t.wakeSourcesBlock()) }},
+		{Path: vfSkills, Gen: a.SkillsBlock},
 		{Path: vfSession, Gen: t.sessionInfoBlock},
 		{Path: vfCalendar, Gen: a.CurrentContextBlock},
 	}
